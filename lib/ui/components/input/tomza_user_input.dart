@@ -21,12 +21,14 @@ class UserInput extends StatefulWidget {
     this.prefixIcon,
     this.suffixIcon,
     this.padding = const EdgeInsets.all(16),
-    this.borderRadius = 10.0,
+    this.borderRadius = 12.0,
     this.autovalidateMode = AutovalidateMode.always,
     this.fontSize = 14,
-    this.fontSizeTitle = 16,
-    this.fontWeight = FontWeight.w700,
+    this.fontSizeTitle = 13,
+    this.fontWeight = FontWeight.w500,
     this.color,
+    this.showShadow = true,
+    this.titleSpacing = 6.0,
   });
 
   final String title;
@@ -50,6 +52,8 @@ class UserInput extends StatefulWidget {
   final double fontSizeTitle;
   final FontWeight fontWeight;
   final Color? color;
+  final bool showShadow;
+  final double titleSpacing;
 
   @override
   State<UserInput> createState() => _UserInputState();
@@ -68,78 +72,115 @@ class _UserInputState extends State<UserInput> {
   Widget build(BuildContext context) {
     final isPasswordField = widget.obscureText;
     final theme = Theme.of(context);
+    final textColor = widget.color ?? theme.textTheme.bodyMedium?.color;
+    final radius = BorderRadius.circular(widget.borderRadius);
+    final fillColor = (widget.enabled ?? true)
+        ? (theme.inputDecorationTheme.fillColor ?? theme.cardColor)
+        : theme.disabledColor.withValues(alpha: 0.04);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          widget.title,
+          widget.title.toUpperCase(),
           style: GoogleFonts.gabarito(
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w700,
             fontSize: widget.fontSizeTitle,
-            color: theme.textTheme.bodyMedium?.color,
+            letterSpacing: 0.6,
+            color: textColor?.withValues(alpha: 0.7),
           ),
         ),
-        TextFormField(
-          controller: widget.controller,
-          validator: widget.validator,
-          autovalidateMode: widget.autovalidateMode,
-          obscureText: _obscure,
-          keyboardType: widget.keyboardType,
-          inputFormatters: widget.inputFormatters,
-          onChanged: widget.onChanged,
-          maxLines: widget.maxLines,
-          maxLength: widget.maxLength,
-          enabled: widget.enabled,
-          decoration: InputDecoration(
-            labelText: widget.label,
-            hintText: widget.hint,
-            labelStyle: theme.textTheme.titleMedium?.copyWith(
-              color: theme.hintColor,
-            ),
-            hintStyle: theme.textTheme.bodySmall?.copyWith(
-              color: theme.hintColor,
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 14,
-            ),
-            prefixIcon: widget.prefixIcon,
-            suffixIcon: isPasswordField
-                ? IconButton(
-                    icon: Icon(
-                      _obscure ? Icons.visibility : Icons.visibility_off,
-                      color: theme.iconTheme.color,
+        SizedBox(height: widget.titleSpacing),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: widget.showShadow
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
-                    onPressed: () {
-                      setState(() {
-                        _obscure = !_obscure;
-                      });
-                    },
-                  )
-                : widget.suffixIcon,
-            filled: true,
-            fillColor: theme.inputDecorationTheme.fillColor ?? theme.cardColor,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(widget.borderRadius),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(widget.borderRadius),
-              borderSide: BorderSide(color: theme.dividerColor),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(widget.borderRadius),
-              borderSide: BorderSide(color: theme.primaryColor),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(widget.borderRadius),
-              borderSide: BorderSide(color: theme.colorScheme.error),
-            ),
+                  ]
+                : null,
           ),
-          style: GoogleFonts.gabarito(
-            color: widget.color ?? theme.textTheme.bodyMedium?.color,
-            fontSize: widget.fontSize,
-            fontWeight: widget.fontWeight,
+          child: TextFormField(
+            controller: widget.controller,
+            validator: widget.validator,
+            autovalidateMode: widget.autovalidateMode,
+            obscureText: _obscure,
+            keyboardType: widget.keyboardType,
+            inputFormatters: widget.inputFormatters,
+            onChanged: widget.onChanged,
+            maxLines: widget.maxLines,
+            maxLength: widget.maxLength,
+            enabled: widget.enabled,
+            decoration: InputDecoration(
+              hintText: widget.hint ?? widget.label,
+              hintStyle: GoogleFonts.gabarito(
+                fontSize: widget.fontSize,
+                fontWeight: FontWeight.w400,
+                color: theme.hintColor.withValues(alpha: 0.5),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 16,
+              ),
+              prefixIcon: widget.prefixIcon,
+              suffixIcon: isPasswordField
+                  ? IconButton(
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: textColor?.withValues(alpha: 0.5),
+                        size: 20,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _obscure = !_obscure;
+                        });
+                      },
+                    )
+                  : widget.suffixIcon,
+              filled: true,
+              fillColor: fillColor,
+              border: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.dividerColor.withValues(alpha: 0.3),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.primaryColor,
+                  width: 1.5,
+                ),
+              ),
+              errorBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.colorScheme.error.withValues(alpha: 0.8),
+                ),
+              ),
+              focusedErrorBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.colorScheme.error,
+                  width: 1.5,
+                ),
+              ),
+            ),
+            style: GoogleFonts.gabarito(
+              color: textColor,
+              fontSize: widget.fontSize,
+              fontWeight: widget.fontWeight,
+            ),
           ),
         ),
       ],

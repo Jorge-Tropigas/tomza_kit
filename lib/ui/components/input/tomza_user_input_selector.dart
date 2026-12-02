@@ -13,7 +13,7 @@ class UserInputSelector<T> extends StatelessWidget {
     this.hint,
     this.onChanged,
     this.validator,
-    this.borderRadius = 10.0,
+    this.borderRadius = 12.0,
     this.style,
     this.dropdownColor,
     this.dropdownMaxHeight = 250,
@@ -22,10 +22,12 @@ class UserInputSelector<T> extends StatelessWidget {
     this.enabled = true,
     this.autovalidateMode = AutovalidateMode.always,
     this.fontSize = 14,
-    this.fontSizeTitle = 16,
-    this.fontWeight = FontWeight.bold,
+    this.fontSizeTitle = 13,
+    this.fontWeight = FontWeight.w600,
     this.color,
     this.maxLines = 1,
+    this.titleSpacing = 6.0,
+    this.showShadow = true,
   });
 
   final T? value;
@@ -48,81 +50,165 @@ class UserInputSelector<T> extends StatelessWidget {
   final FontWeight fontWeight;
   final Color? color;
   final int maxLines;
+  final double titleSpacing;
+  final bool showShadow;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textColor = color ?? theme.textTheme.bodyMedium?.color;
     final effectiveTextStyle =
         style ??
-        theme.textTheme.bodyMedium?.copyWith(
+        GoogleFonts.gabarito(
           fontSize: fontSize,
-          fontWeight: fontWeight,
+          fontWeight: FontWeight.w500,
+          color: textColor,
         );
+
+    final radius = BorderRadius.circular(borderRadius);
+    final fillColor = enabled
+        ? (theme.inputDecorationTheme.fillColor ??
+            theme.cardColor)
+        : theme.disabledColor.withValues(alpha: 0.04);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (title != null) ...[
           Text(
-            title!,
+            title!.toUpperCase(),
             style: GoogleFonts.gabarito(
-              fontWeight: fontWeight,
+              fontWeight: FontWeight.w700,
               fontSize: fontSizeTitle,
-              color: color ?? theme.textTheme.bodyMedium?.color,
+              letterSpacing: 0.6,
+              color: textColor?.withValues(alpha: 0.7),
             ),
           ),
+          SizedBox(height: titleSpacing),
         ],
-        DropdownButtonFormField<T>(
-          initialValue: value,
-          isExpanded: true,
-          enableFeedback: enabled,
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: hint,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 14,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(borderRadius),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(borderRadius),
-              borderSide: BorderSide(color: theme.dividerColor),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(borderRadius),
-              borderSide: BorderSide(color: theme.primaryColor),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(borderRadius),
-              borderSide: BorderSide(color: theme.colorScheme.error),
-            ),
-            filled: true,
-            fillColor: theme.inputDecorationTheme.fillColor ?? theme.cardColor,
-            suffixIcon: const Icon(Icons.keyboard_arrow_down_rounded),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: showShadow
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
           ),
-          style: effectiveTextStyle,
-          dropdownColor: dropdownColor ?? theme.canvasColor,
-          menuMaxHeight: dropdownMaxHeight,
-          icon: const SizedBox.shrink(),
-          items: options.map((opt) {
-            return DropdownMenuItem<T>(
-              value: opt,
-              child: Text(
-                itemToString?.call(opt) ?? opt.toString(),
-                overflow: TextOverflow.ellipsis,
-                maxLines: maxLines,
-                style: GoogleFonts.gabarito(
-                  fontSize: fontSize,
-                  fontWeight: fontWeight,
+          child: DropdownButtonFormField<T>(
+            initialValue: value,
+            isExpanded: true,
+            decoration: InputDecoration(
+              hintText: hint ?? label,
+              hintStyle: GoogleFonts.gabarito(
+                fontSize: fontSize,
+                fontWeight: FontWeight.w400,
+                color: theme.hintColor.withValues(alpha: 0.5),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 16,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.dividerColor.withValues(alpha: 0.3),
                 ),
               ),
-            );
-          }).toList(),
-          onChanged: onChanged,
-          validator: validator,
-          autovalidateMode: autovalidateMode,
+              focusedBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.primaryColor,
+                  width: 1.5,
+                ),
+              ),
+              errorBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.colorScheme.error.withValues(alpha: 0.8),
+                ),
+              ),
+              focusedErrorBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: BorderSide(
+                  color: theme.colorScheme.error,
+                  width: 1.5,
+                ),
+              ),
+              filled: true,
+              fillColor: fillColor,
+            ),
+            style: effectiveTextStyle,
+            dropdownColor: dropdownColor ?? theme.cardColor,
+            menuMaxHeight: dropdownMaxHeight,
+            icon: AnimatedRotation(
+              turns: 0,
+              duration: const Duration(milliseconds: 200),
+              child: Icon(
+                Icons.expand_more_rounded,
+                color: enabled ? textColor?.withValues(alpha: 0.6) : theme.disabledColor,
+                size: 24,
+              ),
+            ),
+            borderRadius: radius,
+            elevation: 4,
+            items: options.map((opt) {
+              final isSelected = value == opt;
+              final itemText = itemToString?.call(opt) ?? opt.toString();
+              return DropdownMenuItem<T>(
+                value: opt,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      if (isSelected)
+                        Container(
+                          width: 3,
+                          height: 20,
+                          margin: const EdgeInsets.only(right: 10),
+                          decoration: BoxDecoration(
+                            color: theme.primaryColor,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          itemText,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: maxLines,
+                          style: GoogleFonts.gabarito(
+                            fontSize: fontSize,
+                            fontWeight:
+                                isSelected ? FontWeight.w600 : FontWeight.w400,
+                            color: isSelected
+                                ? theme.primaryColor
+                                : theme.textTheme.bodyMedium?.color,
+                          ),
+                        ),
+                      ),
+                      if (isSelected)
+                        Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: theme.primaryColor,
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+            onChanged: enabled ? onChanged : null,
+            validator: validator,
+            autovalidateMode: autovalidateMode,
+          ),
         ),
       ],
     );
