@@ -66,6 +66,15 @@ class CustomNetworkClient implements NetworkClient {
   }) async => {};
 
   @override
+  Future<dynamic> getDynamic(
+    String endpoint, {
+    Json? data,
+    Json? query,
+    Map<String, String>? headers,
+    Set<int> acceptableStatusCodes = const {200},
+  }) async => {};
+
+  @override
   Future<dynamic> postDynamic(
     String endpoint, {
     Object? body,

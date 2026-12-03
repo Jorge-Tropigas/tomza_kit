@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tomza_kit/tomza_kit.dart';
 
@@ -11,6 +12,9 @@ void main() {
   });
 
   test('base64ToImage with invalid string throws', () {
-    expect(() => ImageUtils.base64ToImage('invalid_base64'), throwsA(isA<FormatException>()));
+    expect(
+      () => ImageUtils.base64ToImage('invalid_base64'),
+      throwsA(isA<FormatException>()),
+    );
   });
 }

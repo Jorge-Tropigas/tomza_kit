@@ -3,19 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tomza_kit/ui/components/image/tomza_image.dart';
 
 void main() {
-  testWidgets('TomzaImage shows placeholder when no source', (WidgetTester tester) async {
+  testWidgets('TomzaImage shows placeholder when no source', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-      body: Center(child: TomzaImage.memory(null)),
-        ),
+        home: Scaffold(body: Center(child: TomzaImage.memory(null))),
       ),
     );
-  // Placeholder should be present (Icon image)
-  expect(find.byIcon(Icons.image), findsOneWidget);
+    // Placeholder should be present (Icon image)
+    expect(find.byIcon(Icons.image), findsOneWidget);
   });
 
-  testWidgets('TomzaImage shows network image placeholder while loading', (WidgetTester tester) async {
+  testWidgets('TomzaImage shows network image placeholder while loading', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -31,7 +33,7 @@ void main() {
       ),
     );
 
-  // The provided placeholder should be present in the widget tree
-  expect(find.byKey(Key('test-placeholder')), findsOneWidget);
+    // The provided placeholder should be present in the widget tree
+    expect(find.byKey(Key('test-placeholder')), findsOneWidget);
   });
 }
