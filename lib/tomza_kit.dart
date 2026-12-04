@@ -59,6 +59,7 @@ export 'features/printing/widgets/printer_layout.dart';
 // UI - Components & Themes
 export 'ui/components/tomza_button.dart';
 export 'ui/components/tomza_card.dart';
+export 'ui/components/tomza_app_bar.dart';
 export 'ui/components/tomza_dialog.dart';
 export 'ui/components/custom_date_picker.dart';
 export 'ui/components/date_picker_input.dart';
