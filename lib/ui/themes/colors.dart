@@ -100,7 +100,7 @@ class TropigasGTColors {
   static const Color winBackground = Color(0xFFA4A4A4);
   static const Color button = Color(0xFF51C2FB);
   static const Color secondary = button;
-  static const Color layout = Color(0xFFF0F5F5);
+  static const Color background = Color(0xFFF0F5F5);
   static const Color layoutBorder = Color(0xFF476B6B);
   static const Color secondaryDark = layoutBorder;
   static const Color focusedEditTxt = Color(0xFFDF7401);
@@ -153,7 +153,7 @@ class TomzaGasColors {
   static const Color winBackground = Color(0xFFA4A4A4);
   static const Color button = Color(0xFF51C2FB);
   static const Color secondary = Color(0xFF77574E);
-  static const Color layout = Color(0xFFF0F5F5);
+  static const Color background = Color(0xFFF0F5F5);
   static const Color layoutBorder = Color(0xFF476B6B);
   static const Color secondaryDark = Color(0xFFE7BDB2);
   static const Color focusedEditTxt = Color(0xFFDF7401);
