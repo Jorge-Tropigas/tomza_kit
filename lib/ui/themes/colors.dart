@@ -140,3 +140,33 @@ class TropigasGTColors {
     colors: <Color>[white, scaffoldBackground],
   );
 }
+
+class TomzaGasColors {
+  TomzaGasColors._();
+
+  static const Color primary = Color(0xFFB02F00);
+  static const Color primaryDark = Color(0xFFFFB5A0);
+  static const Color accent = Color(0xFFFFC107);
+  static const Color editField = Color(0xFFEEE8AA);
+  static const Color nonEditField = Color(0xFFFFFFFF);
+
+  static const Color winBackground = Color(0xFFA4A4A4);
+  static const Color button = Color(0xFF51C2FB);
+  static const Color secondary = Color(0xFF77574E);
+  static const Color layout = Color(0xFFF0F5F5);
+  static const Color layoutBorder = Color(0xFF476B6B);
+  static const Color secondaryDark = Color(0xFFE7BDB2);
+  static const Color focusedEditTxt = Color(0xFFDF7401);
+  static const Color toolBar = Color(0xFFDF7401);
+
+  static const Color textPrimary = Color(0xFF242423);
+  static const Color textSecondary = Color(0xFF6B6B66);
+
+  static const Color circleBackground = Color(0xFFFF8000);
+  static const Color circleBackgroundDis = Color(0xFF9C9C9C);
+  static const Color circleBackgroundTitle = Color(0xFF000000);
+  static const Color swipeListItem = Color(0xFFC4D4D4);
+  static const Color squareFactura = Color(0xFFFFFFFF);
+  static const Color error = Color(0xFFBA1B1B);
+  static const Color white = Colors.white;
+}
