@@ -157,10 +157,7 @@ class _UserInputState extends State<UserInput> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: radius,
-                borderSide: BorderSide(
-                  color: theme.primaryColor,
-                  width: 1.5,
-                ),
+                borderSide: BorderSide(color: theme.primaryColor, width: 1.5),
               ),
               errorBorder: OutlineInputBorder(
                 borderRadius: radius,

@@ -53,16 +53,16 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final bool isMobile = context.isMobile;
-    final double toolbarHeight =
-        isMobile ? mobileToolbarHeight : desktopToolbarHeight;
+    final double toolbarHeight = isMobile
+        ? mobileToolbarHeight
+        : desktopToolbarHeight;
     final double fontSize = isMobile ? mobileFontSize : desktopFontSize;
     final double iconSize = isMobile ? mobileIconSize : desktopIconSize;
 
     final Color bgColor =
         backgroundColor ?? Theme.of(context).colorScheme.primary;
     final Color icColor = iconColor ?? Colors.white;
-    final Color shadow =
-        shadowColor ?? bgColor.withValues(alpha: 0.25);
+    final Color shadow = shadowColor ?? bgColor.withValues(alpha: 0.25);
 
     final BorderRadius radius = BorderRadius.vertical(
       bottom: Radius.circular(borderRadius),
@@ -73,8 +73,7 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
       if (showDrawerButton && isMobile) {
         resolvedLeading = IconButton(
           icon: Icon(Icons.menu_rounded, size: iconSize, color: icColor),
-          onPressed:
-              onDrawerPressed ?? () => Scaffold.of(context).openDrawer(),
+          onPressed: onDrawerPressed ?? () => Scaffold.of(context).openDrawer(),
         );
       } else if (showBackButton) {
         resolvedLeading = IconButton(
@@ -94,7 +93,8 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
       elevation: 0,
       backgroundColor: Colors.transparent,
       flexibleSpace: Container(
-        decoration: flexibleSpaceDecoration ??
+        decoration:
+            flexibleSpaceDecoration ??
             BoxDecoration(
               color: bgColor,
               borderRadius: radius,
@@ -111,7 +111,8 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
       leading: resolvedLeading,
       title: Text(
         title,
-        style: titleStyle ??
+        style:
+            titleStyle ??
             TextStyle(
               color: icColor,
               fontSize: fontSize,

@@ -67,8 +67,7 @@ class UserInputSelector<T> extends StatelessWidget {
 
     final radius = BorderRadius.circular(borderRadius);
     final fillColor = enabled
-        ? (theme.inputDecorationTheme.fillColor ??
-            theme.cardColor)
+        ? (theme.inputDecorationTheme.fillColor ?? theme.cardColor)
         : theme.disabledColor.withValues(alpha: 0.04);
 
     return Column(
@@ -125,10 +124,7 @@ class UserInputSelector<T> extends StatelessWidget {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: radius,
-                borderSide: BorderSide(
-                  color: theme.primaryColor,
-                  width: 1.5,
-                ),
+                borderSide: BorderSide(color: theme.primaryColor, width: 1.5),
               ),
               errorBorder: OutlineInputBorder(
                 borderRadius: radius,
@@ -154,7 +150,9 @@ class UserInputSelector<T> extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               child: Icon(
                 Icons.expand_more_rounded,
-                color: enabled ? textColor?.withValues(alpha: 0.6) : theme.disabledColor,
+                color: enabled
+                    ? textColor?.withValues(alpha: 0.6)
+                    : theme.disabledColor,
                 size: 24,
               ),
             ),
@@ -186,8 +184,9 @@ class UserInputSelector<T> extends StatelessWidget {
                           maxLines: maxLines,
                           style: GoogleFonts.gabarito(
                             fontSize: fontSize,
-                            fontWeight:
-                                isSelected ? FontWeight.w600 : FontWeight.w400,
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
                             color: isSelected
                                 ? theme.primaryColor
                                 : theme.textTheme.bodyMedium?.color,
