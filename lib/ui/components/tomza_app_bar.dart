@@ -301,7 +301,6 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
           icon: Icon(Icons.logout_rounded, size: iconSize, color: icColor),
           tooltip: 'Cerrar sesión',
           onPressed: () {
-            Navigator.of(context).pop();
             onLogoutPressed?.call();
           },
         ),
