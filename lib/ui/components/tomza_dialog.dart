@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:tomza_kit/ui/components/tomza_button.dart';
 
 enum CustomDialogType { error, warning, info, success }
 
@@ -29,6 +30,7 @@ class CustomDialog extends StatelessWidget {
     this.warningColor,
     this.infoColor,
     this.successColor,
+    this.acceptLabel = 'Aceptar',
   });
 
   final String title;
@@ -36,183 +38,227 @@ class CustomDialog extends StatelessWidget {
   final CustomDialogType type;
   final VoidCallback onAccept;
   final List<DialogAction>? actions;
+
   final Color? errorColor;
   final Color? warningColor;
   final Color? infoColor;
   final Color? successColor;
 
+  final String acceptLabel;
+
+  static const double _dialogRadius = 16;
+  static const double _iconSize = 72;
+
   IconData _getIcon() {
     switch (type) {
       case CustomDialogType.error:
-        return Icons.error_outline_rounded;
+        return Icons.close_rounded;
       case CustomDialogType.warning:
         return Icons.warning_amber_rounded;
       case CustomDialogType.info:
         return Icons.info_outline_rounded;
       case CustomDialogType.success:
-        return Icons.check_circle_outline_rounded;
+        return Icons.check_rounded;
     }
   }
 
   Color _baseColor(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     switch (type) {
       case CustomDialogType.error:
-        return errorColor ?? theme.colorScheme.error;
+        return errorColor ?? scheme.error;
       case CustomDialogType.warning:
-        return warningColor ?? Colors.amber.shade700;
+        return warningColor ?? scheme.primary;
       case CustomDialogType.info:
-        return infoColor ?? theme.colorScheme.primary;
+        return infoColor ?? scheme.primary;
       case CustomDialogType.success:
-        return successColor ?? Colors.green.shade600;
+        return successColor ?? scheme.primary;
     }
+  }
+
+  Color _foregroundColor(Color background) {
+    return background.computeLuminance() > 0.179 ? Colors.black : Colors.white;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final base = _baseColor(context);
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      child: Container(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Status Icon Header
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              decoration: BoxDecoration(
-                color: base.withValues(alpha: 0.08),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: SingleChildScrollView(
+          child: Stack(
+            alignment: Alignment.topCenter,
+            clipBehavior: Clip.none,
+            children: [
+              // Dialog surface.
+              Padding(
+                padding: const EdgeInsets.only(top: _iconSize / 2),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(24, 52, 24, 24),
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(_dialogRadius),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        blurRadius: 24,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Title.
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.gabarito(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                          height: 1.2,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // Description.
+                      Text(
+                        description,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.gabarito(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          color: scheme.onSurfaceVariant,
+                          height: 1.5,
+                        ),
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Dialog actions.
+                      _buildActions(context, base),
+                    ],
+                  ),
                 ),
               ),
-              child: Icon(_getIcon(), color: base, size: 64),
-            ),
 
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-              child: Text(
-                title.toUpperCase(),
-                style: GoogleFonts.gabarito(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: theme.colorScheme.onSurface,
-                  letterSpacing: 1,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-              child: Text(
-                description,
-                style: GoogleFonts.gabarito(
-                  fontSize: 16,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  height: 1.4,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: _buildActions(context, base),
-            ),
-          ],
+              // Floating status icon.
+              Positioned(top: 0, child: _buildStatusIcon(context, base)),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildActions(BuildContext context, Color baseColor) {
-    if (actions != null && actions!.isNotEmpty) {
-      return Row(
-        children: actions!.map((a) {
-          final isLast = actions!.last == a;
-          final isPrimary = a.isPrimary || isLast;
+  Widget _buildStatusIcon(BuildContext context, Color baseColor) {
+    final scheme = Theme.of(context).colorScheme;
 
-          return Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(right: isLast ? 0 : 12),
-              child: isPrimary
-                  ? ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: baseColor,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        elevation: 0,
-                      ),
-                      onPressed: a.onPressed,
-                      child: Text(
-                        a.label,
-                        style: GoogleFonts.gabarito(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 13,
-                        ),
-                      ),
-                    )
-                  : TextButton(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        foregroundColor: Colors.grey.shade600,
-                      ),
-                      onPressed: a.onPressed,
-                      child: Text(
-                        a.label,
-                        style: GoogleFonts.gabarito(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-            ),
-          );
-        }).toList(),
+    return Container(
+      width: _iconSize,
+      height: _iconSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: baseColor,
+        shape: BoxShape.circle,
+        border: Border.all(color: scheme.surface, width: 6),
+      ),
+      child: Icon(_getIcon(), color: _foregroundColor(baseColor), size: 32),
+    );
+  }
+
+  Widget _buildActions(BuildContext context, Color baseColor) {
+    final items = actions;
+
+    // Default action.
+    if (items == null || items.isEmpty) {
+      return _buildButton(
+        context,
+        action: DialogAction(
+          label: acceptLabel,
+          onPressed: onAccept,
+          isPrimary: true,
+        ),
+        isPrimary: true,
+        baseColor: baseColor,
+        expand: true,
       );
     }
 
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: baseColor,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 0,
-        ),
-        onPressed: onAccept,
-        child: Text(
-          'ACEPTAR',
-          style: GoogleFonts.gabarito(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1,
-          ),
-        ),
-      ),
+    final explicitPrimaryIndex = items.indexWhere((action) => action.isPrimary);
+    final primaryIndex = explicitPrimaryIndex >= 0
+        ? explicitPrimaryIndex
+        : items.length - 1;
+
+    // Single custom action.
+    if (items.length == 1) {
+      return _buildButton(
+        context,
+        action: items.first,
+        isPrimary: true,
+        baseColor: baseColor,
+        expand: true,
+      );
+    }
+
+    // Responsive multiple actions.
+    return OverflowBar(
+      alignment: MainAxisAlignment.center,
+      overflowAlignment: OverflowBarAlignment.center,
+      spacing: 12,
+      overflowSpacing: 8,
+      children: List.generate(items.length, (index) {
+        return _buildButton(
+          context,
+          action: items[index],
+          isPrimary: index == primaryIndex,
+          baseColor: baseColor,
+        );
+      }),
+    );
+  }
+
+  Widget _buildButton(
+    BuildContext context, {
+    required DialogAction action,
+    required bool isPrimary,
+    required Color baseColor,
+    bool expand = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+
+    if (isPrimary) {
+      return TomzaPrimaryButton(
+        label: action.label,
+        onPressed: action.onPressed,
+        icon: action.icon,
+        color: baseColor,
+        textColor: _foregroundColor(baseColor),
+        expand: expand,
+        fontWeight: FontWeight.w600,
+        fontSize: 15,
+      );
+    }
+
+    return TomzaTextButton(
+      label: action.label,
+      onPressed: action.onPressed,
+      icon: action.icon,
+      textColor: scheme.onSurfaceVariant,
+      fontWeight: FontWeight.w600,
+      fontSize: 15,
     );
   }
 }
