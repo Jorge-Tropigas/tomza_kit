@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:tomza_kit/ui/components/tomza_dialog.dart';
 import 'package:tomza_kit/utils/responsive.dart';
 
 /// Tipo de botón que se muestra al inicio del [TomzaAppBar].
@@ -204,21 +203,6 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
     }
   }
 
-  Future<void> _confirmLogout(BuildContext context) async {
-    await showDialog(
-      context: context,
-      builder: (context) => CustomDialog(
-        title: logoutDialogTitle,
-        description: logoutDialogDescription,
-        type: CustomDialogType.warning,
-        onAccept: () {
-          Navigator.of(context).pop();
-          onLogoutPressed?.call();
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final bool isMobile = context.isMobile;
@@ -316,7 +300,10 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
         IconButton(
           icon: Icon(Icons.logout_rounded, size: iconSize, color: icColor),
           tooltip: 'Cerrar sesión',
-          onPressed: () => _confirmLogout(context),
+          onPressed: () {
+            Navigator.of(context).pop();
+            onLogoutPressed?.call();
+          },
         ),
         ...?extraActions,
         const SizedBox(width: 8),
