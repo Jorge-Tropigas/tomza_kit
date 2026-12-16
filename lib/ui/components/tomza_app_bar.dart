@@ -40,6 +40,7 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.mobileIconSize = 24.0,
     this.desktopIconSize = 28.0,
     this.leadingType = TomzaAppBarLeadingType.none,
+    this.showBackButton = false,
     this.leading,
     this.leadingIcon,
     this.leadingAssetIcon,
@@ -72,6 +73,10 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Tipo de botón al inicio: ninguno, volver, drawer o menú desplegable.
   final TomzaAppBarLeadingType leadingType;
+
+  /// Si es `true`, muestra automáticamente la flecha de volver sin
+  /// necesidad de cambiar [leadingType]. Tiene prioridad sobre [leadingType].
+  final bool showBackButton;
 
   /// Widget personalizado para el leading. Si se provee, ignora [leadingType].
   final Widget? leading;
@@ -136,6 +141,17 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
     bool isMobile,
   ) {
     if (leading != null) return leading;
+
+    if (showBackButton) {
+      return IconButton(
+        icon: Icon(
+          leadingIcon ?? Icons.arrow_back_ios_new_rounded,
+          size: iconSize,
+          color: icColor,
+        ),
+        onPressed: onBackPressed ?? () => Navigator.pop(context),
+      );
+    }
 
     switch (leadingType) {
       case TomzaAppBarLeadingType.none:
