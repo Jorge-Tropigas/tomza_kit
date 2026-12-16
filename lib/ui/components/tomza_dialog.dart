@@ -25,6 +25,10 @@ class CustomDialog extends StatelessWidget {
     required this.type,
     required this.onAccept,
     this.actions,
+    this.errorColor,
+    this.warningColor,
+    this.infoColor,
+    this.successColor,
   });
 
   final String title;
@@ -32,6 +36,10 @@ class CustomDialog extends StatelessWidget {
   final CustomDialogType type;
   final VoidCallback onAccept;
   final List<DialogAction>? actions;
+  final Color? errorColor;
+  final Color? warningColor;
+  final Color? infoColor;
+  final Color? successColor;
 
   IconData _getIcon() {
     switch (type) {
@@ -50,13 +58,13 @@ class CustomDialog extends StatelessWidget {
     final theme = Theme.of(context);
     switch (type) {
       case CustomDialogType.error:
-        return theme.colorScheme.error;
+        return errorColor ?? theme.colorScheme.error;
       case CustomDialogType.warning:
-        return Colors.amber.shade800;
+        return warningColor ?? Colors.amber.shade700;
       case CustomDialogType.info:
-        return theme.colorScheme.secondary;
+        return infoColor ?? theme.colorScheme.primary;
       case CustomDialogType.success:
-        return Colors.green.shade700;
+        return successColor ?? Colors.green.shade600;
     }
   }
 

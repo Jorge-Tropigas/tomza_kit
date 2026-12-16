@@ -1,5 +1,28 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:tomza_kit/ui/components/tomza_dialog.dart';
 import 'package:tomza_kit/utils/responsive.dart';
+
+/// Tipo de botón que se muestra al inicio del [TomzaAppBar].
+enum TomzaAppBarLeadingType { none, back, drawer, menu }
+
+/// Un elemento del menú desplegable elegante que se muestra cuando
+/// [TomzaAppBar.leadingType] es [TomzaAppBarLeadingType.menu].
+class TomzaAppBarMenuItem {
+  const TomzaAppBarMenuItem({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.assetIcon,
+  }) : assert(
+         icon != null || assetIcon != null,
+         'Debe proporcionar icon o assetIcon',
+       );
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final String? assetIcon;
+}
 
 class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
   const TomzaAppBar({
@@ -16,12 +39,20 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.desktopFontSize = 28.0,
     this.mobileIconSize = 24.0,
     this.desktopIconSize = 28.0,
-    this.showDrawerButton = false,
-    this.showBackButton = false,
+    this.leadingType = TomzaAppBarLeadingType.none,
     this.leading,
+    this.leadingIcon,
+    this.leadingAssetIcon,
+    this.menuItems,
     this.onDrawerPressed,
     this.onBackPressed,
-    this.actions,
+    this.showNotificationButton = false,
+    this.notificationCount = 0,
+    this.onNotificationPressed,
+    this.onLogoutPressed,
+    this.logoutDialogTitle = 'Cerrar Sesión',
+    this.logoutDialogDescription = '¿Estás seguro de cerrar sesión?',
+    this.extraActions,
     this.flexibleSpaceDecoration,
     this.centerTitle = true,
   });
@@ -38,17 +69,139 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
   final double desktopFontSize;
   final double mobileIconSize;
   final double desktopIconSize;
-  final bool showDrawerButton;
-  final bool showBackButton;
+
+  /// Tipo de botón al inicio: ninguno, volver, drawer o menú desplegable.
+  final TomzaAppBarLeadingType leadingType;
+
+  /// Widget personalizado para el leading. Si se provee, ignora [leadingType].
   final Widget? leading;
+
+  /// Icono para [TomzaAppBarLeadingType.menu] o para sobreescribir el de
+  /// drawer/back. Se ignora si [leadingAssetIcon] está presente.
+  final IconData? leadingIcon;
+
+  /// Asset (imagen) a usar como icono del leading, en vez de un [IconData].
+  final String? leadingAssetIcon;
+
+  /// Opciones del menú desplegable cuando [leadingType] es
+  /// [TomzaAppBarLeadingType.menu].
+  final List<TomzaAppBarMenuItem>? menuItems;
+
   final VoidCallback? onDrawerPressed;
   final VoidCallback? onBackPressed;
-  final List<Widget>? actions;
+
+  /// Activa el botón de notificaciones. Cada app decide si lo necesita.
+  final bool showNotificationButton;
+
+  /// Cantidad de notificaciones no leídas, para el badge.
+  final int notificationCount;
+  final VoidCallback? onNotificationPressed;
+
+  /// Lógica a ejecutar cuando el usuario confirma el cierre de sesión.
+  /// El botón de salir siempre se muestra; si es null, no hace nada al
+  /// confirmar.
+  final VoidCallback? onLogoutPressed;
+  final String logoutDialogTitle;
+  final String logoutDialogDescription;
+
+  /// Acciones adicionales a mostrar después de notificaciones/salir.
+  final List<Widget>? extraActions;
+
   final BoxDecoration? flexibleSpaceDecoration;
   final bool centerTitle;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  Widget _buildLeadingIcon(double iconSize, Color color) {
+    if (leadingAssetIcon != null) {
+      return Image.asset(
+        leadingAssetIcon!,
+        width: iconSize,
+        height: iconSize,
+        color: color,
+      );
+    }
+    return Icon(
+      leadingIcon ?? Icons.more_vert_rounded,
+      size: iconSize,
+      color: color,
+    );
+  }
+
+  Widget? _buildLeading(
+    BuildContext context,
+    double iconSize,
+    Color icColor,
+    bool isMobile,
+  ) {
+    if (leading != null) return leading;
+
+    switch (leadingType) {
+      case TomzaAppBarLeadingType.none:
+        return null;
+      case TomzaAppBarLeadingType.back:
+        return IconButton(
+          icon: Icon(
+            leadingIcon ?? Icons.arrow_back_ios_new_rounded,
+            size: iconSize,
+            color: icColor,
+          ),
+          onPressed: onBackPressed ?? () => Navigator.pop(context),
+        );
+      case TomzaAppBarLeadingType.drawer:
+        if (!isMobile) return null;
+        return IconButton(
+          icon: Icon(
+            leadingIcon ?? Icons.menu_rounded,
+            size: iconSize,
+            color: icColor,
+          ),
+          onPressed: onDrawerPressed ?? () => Scaffold.of(context).openDrawer(),
+        );
+      case TomzaAppBarLeadingType.menu:
+        final items = menuItems ?? const [];
+        if (items.isEmpty) return null;
+        return PopupMenuButton<int>(
+          icon: _buildLeadingIcon(iconSize, icColor),
+          onSelected: (index) => items[index].onTap(),
+          itemBuilder: (context) => List.generate(items.length, (index) {
+            final item = items[index];
+            return PopupMenuItem<int>(
+              value: index,
+              child: Row(
+                children: [
+                  item.assetIcon != null
+                      ? Image.asset(
+                          item.assetIcon!,
+                          width: iconSize,
+                          height: iconSize,
+                        )
+                      : Icon(item.icon, size: iconSize),
+                  const SizedBox(width: 12),
+                  Text(item.label),
+                ],
+              ),
+            );
+          }),
+        );
+    }
+  }
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    await showDialog(
+      context: context,
+      builder: (context) => CustomDialog(
+        title: logoutDialogTitle,
+        description: logoutDialogDescription,
+        type: CustomDialogType.warning,
+        onAccept: () {
+          Navigator.of(context).pop();
+          onLogoutPressed?.call();
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,25 +220,6 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
     final BorderRadius radius = BorderRadius.vertical(
       bottom: Radius.circular(borderRadius),
     );
-
-    Widget? resolvedLeading = leading;
-    if (resolvedLeading == null) {
-      if (showDrawerButton && isMobile) {
-        resolvedLeading = IconButton(
-          icon: Icon(Icons.menu_rounded, size: iconSize, color: icColor),
-          onPressed: onDrawerPressed ?? () => Scaffold.of(context).openDrawer(),
-        );
-      } else if (showBackButton) {
-        resolvedLeading = IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            size: iconSize,
-            color: icColor,
-          ),
-          onPressed: onBackPressed ?? () => Navigator.pop(context),
-        );
-      }
-    }
 
     return AppBar(
       toolbarHeight: toolbarHeight,
@@ -108,7 +242,7 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
       ),
       shape: RoundedRectangleBorder(borderRadius: radius),
-      leading: resolvedLeading,
+      leading: _buildLeading(context, iconSize, icColor, isMobile),
       title: Text(
         title,
         style:
@@ -121,7 +255,56 @@ class TomzaAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
       ),
       centerTitle: centerTitle,
-      actions: actions,
+      actions: [
+        if (showNotificationButton)
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: Icon(
+                  Icons.notifications_rounded,
+                  size: iconSize,
+                  color: icColor,
+                ),
+                tooltip: 'Notificaciones',
+                onPressed: onNotificationPressed,
+              ),
+              if (notificationCount > 0)
+                Positioned(
+                  right: 8,
+                  top: 10,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: Colors.redAccent,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: bgColor, width: 1.5),
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
+                    ),
+                    child: Text(
+                      notificationCount > 9 ? '9+' : '$notificationCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        IconButton(
+          icon: Icon(Icons.logout_rounded, size: iconSize, color: icColor),
+          tooltip: 'Cerrar sesión',
+          onPressed: () => _confirmLogout(context),
+        ),
+        ...?extraActions,
+        const SizedBox(width: 8),
+      ],
     );
   }
 }
