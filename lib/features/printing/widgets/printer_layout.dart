@@ -71,7 +71,7 @@ class _PrinterLayoutState extends State<PrinterLayout>
               // preview would get too little room (landscape, large text)
               // the whole page scrolls instead.
               final double controlsEstimate =
-                  (64 + 48 + 24 + (multiDoc ? 48 : 0) + (hasError ? 72 : 0)) *
+                  (64 + 48 + (multiDoc ? 48 : 0) + (hasError ? 72 : 0)) *
                       textScale +
                   48;
               final bool scrollable =
@@ -89,10 +89,8 @@ class _PrinterLayoutState extends State<PrinterLayout>
                   _buildDocumentSelector(model),
                 ],
                 const SizedBox(height: 12),
-                _buildActionButtons(context, model),
-                const SizedBox(height: 12),
-                _buildPreviewHeading(),
-                const SizedBox(height: 8),
+                _buildPreviewHeader(context, model),
+                const SizedBox(height: 4),
               ];
 
               return Align(
@@ -354,36 +352,42 @@ class _PrinterLayoutState extends State<PrinterLayout>
     );
   }
 
-  Widget _buildActionButtons(BuildContext context, PrinterBloc model) {
-    final ColorScheme scheme = Theme.of(context).colorScheme;
-    final RoundedRectangleBorder shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(10),
+  /// "Vista previa" title on the left, the print action on the right. On
+  /// narrow screens or with large text the button moves under the title.
+  Widget _buildPreviewHeader(BuildContext context, PrinterBloc model) {
+    final double textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
+        .clamp(1.0, 2.0);
+    final Widget title = _buildPreviewHeading();
+    final Widget button = _buildPrintButton(context, model);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints c) {
+        if (c.maxWidth < 340 || textScale > 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              title,
+              const SizedBox(height: 4),
+              Align(alignment: Alignment.centerRight, child: button),
+            ],
+          );
+        }
+        return Row(
+          children: <Widget>[
+            Expanded(child: title),
+            const SizedBox(width: 8),
+            button,
+          ],
+        );
+      },
     );
-    final TextStyle textStyle = GoogleFonts.gabarito(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-    );
-    // Visual height 42; the padded tap target keeps the touch area at 48.
-    const Size minSize = Size(0, 42);
+  }
 
+  Widget _buildPrintButton(BuildContext context, PrinterBloc model) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
     final bool busy = model.busy;
     final bool canPrint = model.canPrint;
 
-    final Widget adjustButton = OutlinedButton.icon(
-      onPressed: busy ? null : () => model.showSelectDialog(context),
-      icon: const Icon(Icons.settings_outlined, size: 20),
-      label: const Text('Ajustar'),
-      style: OutlinedButton.styleFrom(
-        minimumSize: minSize,
-        tapTargetSize: MaterialTapTargetSize.padded,
-        foregroundColor: scheme.primary,
-        side: BorderSide(color: scheme.outlineVariant),
-        shape: shape,
-        textStyle: textStyle,
-      ),
-    );
-
-    final Widget printButton = FilledButton.icon(
+    final Widget button = FilledButton.icon(
       onPressed: canPrint
           ? () async {
               final bool ok = model.printerArgs.documents.length > 1
@@ -402,41 +406,32 @@ class _PrinterLayoutState extends State<PrinterLayout>
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: scheme.primary,
+                color: scheme.onPrimary,
               ),
             )
           : const Icon(Icons.print_outlined, size: 20),
       label: Text(busy ? 'Imprimiendo...' : 'Imprimir'),
       style: FilledButton.styleFrom(
-        minimumSize: minSize,
+        // Visual height 42; the padded tap target keeps the touch area at 48.
+        minimumSize: const Size(0, 42),
         tapTargetSize: MaterialTapTargetSize.padded,
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         elevation: 0,
-        shape: shape,
-        textStyle: textStyle,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: GoogleFonts.gabarito(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
-
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: <Widget>[
-          Tooltip(message: 'Seleccionar impresora', child: adjustButton),
-          if (!canPrint && !busy)
-            Tooltip(
-              message: 'Seleccione una impresora compatible',
-              child: printButton,
-            )
-          else
-            printButton,
-        ],
-      ),
-    );
+    if (!canPrint && !busy) {
+      return Tooltip(
+        message: 'Seleccione una impresora compatible',
+        child: button,
+      );
+    }
+    return button;
   }
 
   static String _inches(double w) =>

@@ -354,11 +354,13 @@ void main() {
       int docs = 1,
       double? width = 3.0,
       double? argsWidth,
+      VoidCallback? onSuccess,
     }) {
       final Uint8List bytes = Uint8List.fromList(<int>[1, 2, 3]);
       return PrinterBloc(
         printerArgs: PrinterArguments(
           paperWidthInches: argsWidth,
+          onSuccessPrint: onSuccess,
           documents: <PrinterDocument>[
             for (int i = 0; i < docs; i++)
               PrinterDocument(
@@ -386,11 +388,13 @@ void main() {
       double? argsWidth,
       double textScale = 1.0,
       ColorScheme scheme = _schemeA,
+      VoidCallback? onSuccess,
     }) async {
       final PrinterBloc bloc = buildBloc(
         docs: docs,
         width: width,
         argsWidth: argsWidth,
+        onSuccess: onSuccess,
       );
       addTearDown(bloc.dispose);
       await tester.pumpWidget(
@@ -437,7 +441,7 @@ void main() {
       expect(find.text('Sin impresora seleccionada'), findsOneWidget);
       expect(find.text('BIXOLON · 2 pulgadas'), findsOneWidget);
       expect(find.text('Vista previa'), findsOneWidget);
-      expect(find.text('Ajustar'), findsOneWidget);
+      expect(find.text('Ajustar'), findsNothing);
       expect(find.text('Imprimir'), findsOneWidget);
       expect(printButton(tester).onPressed, isNull);
     });
@@ -468,6 +472,42 @@ void main() {
       // Incompatible printer is rejected: the R310 selection stays.
       expect(bloc.selected?.name, 'SPP-R310');
       expect(bloc.error, contains('no es compatible'));
+    });
+
+    testWidgets('card opens the selection dialog', (WidgetTester tester) async {
+      await pumpLayout(tester, width: 2.0);
+      await tester.tap(find.byKey(const ValueKey<String>('printer_card')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PrinterSelectionDialog), findsOneWidget);
+      expect(find.text('Papel requerido: 2 pulgadas'), findsOneWidget);
+    });
+
+    testWidgets('Imprimir shares the row with Vista previa, title on left', (
+      WidgetTester tester,
+    ) async {
+      await pumpLayout(tester);
+      final Rect title = tester.getRect(find.text('Vista previa'));
+      final Rect button = tester.getRect(find.byType(FilledButton));
+      expect((title.center.dy - button.center.dy).abs(), lessThan(8));
+      expect(title.left, lessThan(button.left));
+      expect(button.height, greaterThanOrEqualTo(42));
+    });
+
+    testWidgets('Imprimir runs the print callback once a printer is chosen', (
+      WidgetTester tester,
+    ) async {
+      int successes = 0;
+      final PrinterBloc bloc = await pumpLayout(
+        tester,
+        onSuccess: () => successes++,
+      );
+      expect(printButton(tester).onPressed, isNull);
+      bloc.setSelected(PrinterDevice(id: 'AA:03', name: 'SPP-R310'));
+      await tester.pumpAndSettle();
+      expect(printButton(tester).onPressed, isNotNull);
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(successes, 1);
     });
 
     testWidgets('width given only in PrinterArguments drives card and dialog', (
