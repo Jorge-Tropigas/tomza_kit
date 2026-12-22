@@ -18,15 +18,25 @@ class PrinterDocument {
   final String name;
   final Uint8List bytes;
 
-  /// Paper width this document was rendered for (2" or 3" rolls).
-  /// Defaults to [PrinterBlocConfig.paperWidthInches].
-  final double paperWidthInches;
+  final double? _explicitPaperWidthInches;
+
+  /// Paper width explicitly given for this document, or null when omitted.
+  /// Only an explicit value takes precedence over
+  /// [PrinterArguments.paperWidthInches]; a fallback never does.
+  double? get explicitPaperWidthInches => _explicitPaperWidthInches;
+
+  /// Paper width this document was rendered for (2" or 3" rolls): the
+  /// explicit value, or [PrinterBlocConfig.paperWidthInches] when omitted.
+  /// To get the width the printer module actually uses, call
+  /// [PrinterArguments.resolvePaperWidthInches].
+  double get paperWidthInches =>
+      _explicitPaperWidthInches ?? PrinterBlocConfig.paperWidthInches;
 
   PrinterDocument({
     required this.name,
     required this.bytes,
-    this.paperWidthInches = PrinterBlocConfig.paperWidthInches,
-  });
+    double? paperWidthInches,
+  }) : _explicitPaperWidthInches = paperWidthInches;
 }
 
 typedef PrinterPrintCallback = Future<bool> Function({
@@ -48,9 +58,39 @@ class PrinterArguments {
   final String? namePrinterDoc;
   final String? namePrinterDoc2;
 
-  /// Ancho de papel inicial en pulgadas (2 o 3). Cuando se omite, usa el
-  /// valor por defecto de [PrinterBlocConfig.paperWidthInches].
-  final double paperWidthInches;
+  final double? _explicitPaperWidthInches;
+
+  /// Ancho de papel explícito en pulgadas (2 o 3), o null si la app no lo
+  /// indicó.
+  double? get explicitPaperWidthInches => _explicitPaperWidthInches;
+
+  /// Ancho de papel en pulgadas (2 o 3). Cuando se omite, usa el valor por
+  /// defecto de [PrinterBlocConfig.paperWidthInches].
+  double get paperWidthInches =>
+      _explicitPaperWidthInches ?? PrinterBlocConfig.paperWidthInches;
+
+  /// Single source of truth for the paper width required to print [document]
+  /// (or the first document when null). Precedence:
+  /// 1. an explicit [PrinterDocument.paperWidthInches] (the width that PDF
+  ///    was rendered for),
+  /// 2. an explicit [PrinterArguments.paperWidthInches],
+  /// 3. [PrinterBlocConfig.paperWidthInches] as the fallback.
+  /// A default value never overrides an explicit one.
+  double resolvePaperWidthInches([PrinterDocument? document]) {
+    final PrinterDocument? doc =
+        document ?? (documents.isEmpty ? null : documents.first);
+    return doc?.explicitPaperWidthInches ??
+        _explicitPaperWidthInches ??
+        PrinterBlocConfig.paperWidthInches;
+  }
+
+  /// True when [document] and these arguments both state a width explicitly
+  /// and they differ. The document's width wins (its PDF was rendered for it);
+  /// nothing is resized.
+  bool hasPaperWidthConflict(PrinterDocument document) =>
+      document.explicitPaperWidthInches != null &&
+      _explicitPaperWidthInches != null &&
+      document.explicitPaperWidthInches != _explicitPaperWidthInches;
 
   @Deprecated('Use documents instead')
   final Uint8List? documentBytes;
@@ -72,8 +112,9 @@ class PrinterArguments {
     this.onTap,
     this.namePrinterDoc,
     this.namePrinterDoc2,
-    this.paperWidthInches = PrinterBlocConfig.paperWidthInches,
-  }) : documents =
+    double? paperWidthInches,
+  }) : _explicitPaperWidthInches = paperWidthInches,
+       documents =
            documents ??
            [
              if (documentBytes != null && documentBytes.isNotEmpty)
@@ -97,9 +138,17 @@ class PrinterBloc extends ChangeNotifier {
 
   PrinterBloc({required this.printerArgs, PrinterService? printerService})
     : _svc = printerService ?? PrinterService() {
-    _paperWidthIn = printerArgs.paperWidthInches;
     if (printerArgs.documents.isNotEmpty) {
       _selectedDocument = printerArgs.documents.first;
+    }
+    for (final PrinterDocument d in printerArgs.documents) {
+      if (printerArgs.hasPaperWidthConflict(d)) {
+        dev.log(
+          '[PrinterBloc] "${d.name}" requests ${d.explicitPaperWidthInches}" '
+          'but PrinterArguments requests ${printerArgs.explicitPaperWidthInches}"; '
+          'the document width wins.',
+        );
+      }
     }
     _init();
   }
@@ -109,39 +158,48 @@ class PrinterBloc extends ChangeNotifier {
 
   Uint8List? get pdfBytes => _selectedDocument?.bytes;
 
-  // Paper width currently used to print (2" or 3"). Defaults to the
-  // selected document's own width, but can be overridden from the UI.
-  double _paperWidthIn = PrinterBlocConfig.paperWidthInches;
-  double get paperWidthInches => _paperWidthIn;
+  /// Paper width used to print: always [requiredPaperWidthInches].
+  double get paperWidthInches => requiredPaperWidthInches;
 
   List<double> get supportedPaperWidthsInches =>
       PrinterBlocConfig.supportedPaperWidthsInches;
 
   /// Paper width (inches) the consuming app requires for the current
-  /// document. Read-only for the end user.
+  /// document, resolved in one place by
+  /// [PrinterArguments.resolvePaperWidthInches]. Read-only for the end user;
+  /// selecting a printer never changes it.
   double get requiredPaperWidthInches =>
-      _selectedDocument?.paperWidthInches ?? printerArgs.paperWidthInches;
+      printerArgs.resolvePaperWidthInches(_selectedDocument);
+
+  bool _isCompatibleDevice(PrinterDevice d, [double? widthInches]) =>
+      PrinterBlocConfig.isCompatibleWithPaperWidth(
+        d.name,
+        widthInches ?? requiredPaperWidthInches,
+      );
+
+  /// Why [d] cannot print at [widthInches], or null when it can.
+  String? _widthError(PrinterDevice d, double widthInches) =>
+      !_isCompatibleDevice(d, widthInches)
+      ? _incompatibleMessage(d, widthInches)
+      : PrinterCompatibility.forDeviceName(d.name).paperWidthError(widthInches);
+
+  static String _incompatibleMessage(PrinterDevice d, double widthInches) =>
+      'La impresora "${d.name}" no es compatible con papel de '
+      '${widthInches == widthInches.roundToDouble() ? widthInches.toInt() : widthInches} '
+      'pulgadas.';
 
   /// Paired printers offered for [requiredPaperWidthInches] (2" -> SPP-R200III,
   /// 3" -> SPP-R310). Unrelated Bluetooth devices are not included.
   List<PrinterDevice> get compatiblePairedDevices => List.unmodifiable(
-    _paired.where(
-      (PrinterDevice d) => PrinterBlocConfig.isCompatibleWithPaperWidth(
-        d.name,
-        requiredPaperWidthInches,
-      ),
-    ),
+    _paired.where((PrinterDevice d) => _isCompatibleDevice(d)),
   );
 
   /// True when a compatible printer is selected and nothing is running.
   bool get canPrint {
     final PrinterDevice? device = _selected;
     if (_busy || device == null) return false;
-    return PrinterBlocConfig.isCompatibleWithPaperWidth(
-          device.name,
-          requiredPaperWidthInches,
-        ) &&
-        (compatibility?.supportsPaperWidth(_paperWidthIn) ?? false);
+    return _isCompatibleDevice(device) &&
+        (compatibility?.supportsPaperWidth(requiredPaperWidthInches) ?? false);
   }
 
   /// Compatibility profile of the selected printer, or null if none selected.
@@ -149,19 +207,11 @@ class PrinterBloc extends ChangeNotifier {
       ? null
       : PrinterCompatibility.forDeviceName(_selected!.name);
 
-  /// Sets the paper width. The request is silently ignored (no state change,
-  /// no error) when [widthInches] is not in
-  /// [PrinterBlocConfig.supportedPaperWidthsInches] or when the selected,
-  /// recognised printer cannot feed it (see [compatibility]).
-  void setPaperWidthInches(double widthInches) {
-    if (_paperWidthIn == widthInches) return;
-    if (!PrinterBlocConfig.supportedPaperWidthsInches.contains(widthInches)) {
-      return;
-    }
-    if (!(compatibility?.supportsPaperWidth(widthInches) ?? true)) return;
-    _paperWidthIn = widthInches;
-    notifyListeners();
-  }
+  /// No-op, kept for source compatibility. The paper width is dictated by the
+  /// consuming app ([PrinterArguments]/[PrinterDocument]) and cannot be
+  /// changed by the end user.
+  @Deprecated('The paper width is set by PrinterArguments / PrinterDocument')
+  void setPaperWidthInches(double widthInches) {}
 
   bool _disposed = false;
 
@@ -227,13 +277,10 @@ class PrinterBloc extends ChangeNotifier {
   void setSelectedDocument(PrinterDocument doc) {
     if (_selectedDocument == doc) return;
     _selectedDocument = doc;
-    // Once a printer is selected, its detected/confirmed paper width takes
-    // priority over the document's default so switching documents (e.g.
-    // Factura <-> Constancia) doesn't undo a narrow-format correction (see
-    // _selectDevice).
-    if (_selected == null) {
-      _paperWidthIn = doc.paperWidthInches;
-    }
+    // The required width follows the document; a printer that can't take it
+    // is no longer a valid selection.
+    final PrinterDevice? current = _selected;
+    if (current != null && !_isCompatibleDevice(current)) _selected = null;
     notifyListeners();
   }
 
@@ -273,23 +320,17 @@ class PrinterBloc extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Selects [dev]. A printer that is not compatible with
+  /// [requiredPaperWidthInches] is rejected (error set, selection unchanged);
+  /// selecting a printer never changes the required paper width.
   void setSelected(PrinterDevice? dev) {
-    _selectDevice(dev);
-    notifyListeners();
-  }
-
-  // Applies [dev] as the selected printer and, when its Bluetooth name
-  // matches a known narrow-format model (e.g. Bixolon SPP-R200III), corrects
-  // the paper width to 2" so the print isn't scaled to fill a wider roll
-  // than the printer can actually feed.
-  void _selectDevice(PrinterDevice? dev) {
-    _selected = dev;
-    if (dev != null) {
-      final double? detected = PrinterBlocConfig.detectPaperWidthInchesFromName(
-        dev.name,
-      );
-      if (detected != null) _paperWidthIn = detected;
+    if (dev != null && !_isCompatibleDevice(dev)) {
+      _error = _incompatibleMessage(dev, requiredPaperWidthInches);
+      notifyListeners();
+      return;
     }
+    _selected = dev;
+    notifyListeners();
   }
 
   Future<void> _init() => discoverPairedPrinters();
@@ -298,18 +339,14 @@ class PrinterBloc extends ChangeNotifier {
   // because discovery (also run during a print) toggles [_busy].
   bool _printing = false;
 
-  /// Auto-picks a paired printer when none is selected: prefers
-  /// BIXOLON/SPP/SRP, otherwise the first paired one.
+  /// Auto-picks the first paired printer compatible with
+  /// [requiredPaperWidthInches] when none is selected.
   Future<void> _autoSelectPairedPrinter() async {
     if (_selected != null) return;
     if (_paired.isEmpty) await discoverPairedPrinters();
-    if (_paired.isEmpty) return;
-    _selectDevice(
-      _paired.firstWhere((PrinterDevice d) {
-        final String n = d.name.toUpperCase();
-        return n.contains('BIXOLON') || n.contains('SPP') || n.contains('SRP');
-      }, orElse: () => _paired.first),
-    );
+    final List<PrinterDevice> candidates = compatiblePairedDevices;
+    if (candidates.isEmpty) return;
+    _selected = candidates.first;
   }
 
   Future<bool> _ensureBluetoothPerms() async {
@@ -428,9 +465,9 @@ class PrinterBloc extends ChangeNotifier {
     if (chosen != null) setSelected(chosen);
   }
 
-  /// Prints [selectedDocument]. [widthIn] overrides the paper width for this
-  /// print only (2" or 3"); when omitted, [paperWidthInches] is used, which
-  /// in turn defaults to the selected document's own [PrinterDocument.paperWidthInches].
+  /// Prints [selectedDocument]. [widthIn] is an explicit programmatic override; when omitted, the
+  /// width resolved by [PrinterArguments.resolvePaperWidthInches]
+  /// ([requiredPaperWidthInches]) is used.
   ///
   /// Returns false without side effects if another print is already running.
   /// The width is validated against [compatibility] before anything is sent
@@ -458,10 +495,8 @@ class PrinterBloc extends ChangeNotifier {
         return false;
       }
 
-      final double effectiveWidthIn = widthIn ?? _paperWidthIn;
-      final String? widthError = PrinterCompatibility.forDeviceName(
-        device!.name,
-      ).paperWidthError(effectiveWidthIn);
+      final double effectiveWidthIn = widthIn ?? requiredPaperWidthInches;
+      final String? widthError = _widthError(device!, effectiveWidthIn);
       if (widthError != null) {
         _setError(widthError);
         return false;
@@ -544,10 +579,20 @@ class PrinterBloc extends ChangeNotifier {
         return false;
       }
 
-      final double effectiveWidthIn = widthIn ?? _paperWidthIn;
-      final String? widthError = PrinterCompatibility.forDeviceName(
-        device!.name,
-      ).paperWidthError(effectiveWidthIn);
+      // Every document must resolve to the same width: nothing is silently
+      // resized to fit.
+      final Set<double> docWidths = docs
+          .map(printerArgs.resolvePaperWidthInches)
+          .toSet();
+      if (widthIn == null && docWidths.length > 1) {
+        _setError(
+          'Los documentos requieren distintos anchos de papel; '
+          'imprímalos por separado.',
+        );
+        return false;
+      }
+      final double effectiveWidthIn = widthIn ?? docWidths.first;
+      final String? widthError = _widthError(device!, effectiveWidthIn);
       if (widthError != null) {
         _setError(widthError);
         return false;

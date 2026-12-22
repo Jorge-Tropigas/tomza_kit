@@ -350,10 +350,15 @@ void main() {
           );
     });
 
-    PrinterBloc buildBloc({int docs = 1, double width = 3.0}) {
+    PrinterBloc buildBloc({
+      int docs = 1,
+      double? width = 3.0,
+      double? argsWidth,
+    }) {
       final Uint8List bytes = Uint8List.fromList(<int>[1, 2, 3]);
       return PrinterBloc(
         printerArgs: PrinterArguments(
+          paperWidthInches: argsWidth,
           documents: <PrinterDocument>[
             for (int i = 0; i < docs; i++)
               PrinterDocument(
@@ -377,11 +382,16 @@ void main() {
     Future<PrinterBloc> pumpLayout(
       WidgetTester tester, {
       int docs = 1,
-      double width = 3.0,
+      double? width = 3.0,
+      double? argsWidth,
       double textScale = 1.0,
       ColorScheme scheme = _schemeA,
     }) async {
-      final PrinterBloc bloc = buildBloc(docs: docs, width: width);
+      final PrinterBloc bloc = buildBloc(
+        docs: docs,
+        width: width,
+        argsWidth: argsWidth,
+      );
       addTearDown(bloc.dispose);
       await tester.pumpWidget(
         _app(
@@ -455,7 +465,20 @@ void main() {
       expect(printButton(tester).onPressed, isNotNull);
       bloc.setSelected(PrinterDevice(id: 'AA:01', name: 'SPP-R200III'));
       await tester.pumpAndSettle();
-      expect(printButton(tester).onPressed, isNull);
+      // Incompatible printer is rejected: the R310 selection stays.
+      expect(bloc.selected?.name, 'SPP-R310');
+      expect(bloc.error, contains('no es compatible'));
+    });
+
+    testWidgets('width given only in PrinterArguments drives card and dialog', (
+      WidgetTester tester,
+    ) async {
+      await pumpLayout(tester, width: null, argsWidth: 2.0);
+      expect(find.text('BIXOLON · 2 pulgadas'), findsOneWidget);
+      expect(find.text('BIXOLON · 3 pulgadas'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey<String>('printer_card')));
+      await tester.pumpAndSettle();
+      expect(find.text('Papel requerido: 2 pulgadas'), findsOneWidget);
     });
 
     testWidgets('uses the active theme colors (another app theme)', (
