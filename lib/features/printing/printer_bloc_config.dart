@@ -48,7 +48,11 @@ class PrinterBlocConfig {
   static double? detectPaperWidthInchesFromName(String name) {
     final String upper = name.toUpperCase();
     for (final String hint in narrowPaperModelHints) {
-      if (upper.contains(hint)) return 2.0;
+      // The hint must not be glued to other digits, so "R200" matches
+      // "SPP-R200III" but not a different model such as "SRP-R2000".
+      if (RegExp('(?<![0-9])${RegExp.escape(hint)}(?![0-9])').hasMatch(upper)) {
+        return 2.0;
+      }
     }
     return null;
   }

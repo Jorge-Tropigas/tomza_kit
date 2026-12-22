@@ -36,17 +36,21 @@ class PrinterPage extends StatelessWidget {
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
             ),
-            title: Text(
-              'IMPRESIÓN',
-              style: GoogleFonts.gabarito(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-                letterSpacing: 0.8,
-                color: Colors.white,
+            title: Semantics(
+              header: true,
+              child: Text(
+                'IMPRESIÓN',
+                style: GoogleFonts.gabarito(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  letterSpacing: 0.8,
+                  color: Colors.white,
+                ),
               ),
             ),
             centerTitle: true,
             leading: IconButton(
+              tooltip: 'Volver',
               icon: const Icon(
                 Icons.arrow_back_ios_new_rounded,
                 color: Colors.white,

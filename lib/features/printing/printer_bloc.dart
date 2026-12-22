@@ -3,13 +3,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 
 import 'printer_bloc_config.dart';
+import 'printer_compatibility.dart';
 import 'printer_device.dart';
 import 'printer_service.dart';
+import 'widgets/printer_selection_dialog.dart';
 
 enum PrinterDocKind { invoice, record }
 
@@ -116,10 +117,37 @@ class PrinterBloc extends ChangeNotifier {
   List<double> get supportedPaperWidthsInches =>
       PrinterBlocConfig.supportedPaperWidthsInches;
 
+  /// Compatibility profile of the selected printer, or null if none selected.
+  PrinterCompatibility? get compatibility => _selected == null
+      ? null
+      : PrinterCompatibility.forDeviceName(_selected!.name);
+
+  /// Sets the paper width. The request is silently ignored (no state change,
+  /// no error) when [widthInches] is not in
+  /// [PrinterBlocConfig.supportedPaperWidthsInches] or when the selected,
+  /// recognised printer cannot feed it (see [compatibility]).
   void setPaperWidthInches(double widthInches) {
     if (_paperWidthIn == widthInches) return;
+    if (!PrinterBlocConfig.supportedPaperWidthsInches.contains(widthInches)) {
+      return;
+    }
+    if (!(compatibility?.supportsPaperWidth(widthInches) ?? true)) return;
     _paperWidthIn = widthInches;
     notifyListeners();
+  }
+
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   // Compatibility getter/setter for legacy enum-based docKind
@@ -208,7 +236,10 @@ class PrinterBloc extends ChangeNotifier {
 
   void _setPaired(List<PrinterDevice> list) {
     _paired = list;
-    if (_selected != null &&
+    // Don't drop the selection while a job is running: the job already holds
+    // its target device and the selection must stay consistent with it.
+    if (!_printing &&
+        _selected != null &&
         !_paired.any((PrinterDevice p) => p.id == _selected!.id)) {
       _selected = null;
     }
@@ -234,11 +265,24 @@ class PrinterBloc extends ChangeNotifier {
     }
   }
 
-  Future<void> _init() async {
-    _setBusy(true);
-    _setError(null);
-    _setBusy(false);
-    await discoverPairedPrinters();
+  Future<void> _init() => discoverPairedPrinters();
+
+  // True while a print job runs; guards re-entrancy. Separate from [_busy]
+  // because discovery (also run during a print) toggles [_busy].
+  bool _printing = false;
+
+  /// Auto-picks a paired printer when none is selected: prefers
+  /// BIXOLON/SPP/SRP, otherwise the first paired one.
+  Future<void> _autoSelectPairedPrinter() async {
+    if (_selected != null) return;
+    if (_paired.isEmpty) await discoverPairedPrinters();
+    if (_paired.isEmpty) return;
+    _selectDevice(
+      _paired.firstWhere((PrinterDevice d) {
+        final String n = d.name.toUpperCase();
+        return n.contains('BIXOLON') || n.contains('SPP') || n.contains('SRP');
+      }, orElse: () => _paired.first),
+    );
   }
 
   Future<bool> _ensureBluetoothPerms() async {
@@ -271,7 +315,7 @@ class PrinterBloc extends ChangeNotifier {
 
   Future<void> discoverPairedPrinters() async {
     _setBusy(true);
-    _setError(null);
+    if (!_printing) _setError(null);
     try {
       if (!await _ensureBluetoothPerms()) {
         _setPaired(<PrinterDevice>[]);
@@ -289,7 +333,7 @@ class PrinterBloc extends ChangeNotifier {
       _setError('Error listando impresoras: $e');
       _setPaired(<PrinterDevice>[]);
     } finally {
-      _setBusy(false);
+      _setBusy(_printing);
     }
   }
 
@@ -342,197 +386,16 @@ class PrinterBloc extends ChangeNotifier {
     if (_paired.isEmpty) await discoverPairedPrinters();
     if (!context.mounted) return;
 
-    final theme = Theme.of(context);
-
-    final PrinterDevice? chosen = await showDialog<PrinterDevice?>(
-      context: context,
-      builder: (BuildContext ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Header
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 24,
-                      horizontal: 16,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.secondary,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(28),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.bluetooth_searching_rounded,
-                          color: Colors.white,
-                          size: 32,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'SELECCIONAR IMPRESORA',
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.gabarito(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Device List
-                  Flexible(
-                    child: _paired.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.all(32.0),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.print_disabled_rounded,
-                                  size: 48,
-                                  color: Colors.grey.shade300,
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  'No se encontraron dispositivos emparejados',
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.gabarito(
-                                    color: Colors.grey,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                ElevatedButton(
-                                  onPressed: () async {
-                                    await openBluetooth();
-                                    await discoverPairedPrinters();
-                                  },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor:
-                                        theme.colorScheme.secondary,
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'BUSCAR DE NUEVO',
-                                    style: GoogleFonts.gabarito(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : ListView.separated(
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            itemCount: _paired.length,
-                            separatorBuilder: (_, _) => const Divider(
-                              indent: 20,
-                              endIndent: 20,
-                              height: 1,
-                            ),
-                            itemBuilder: (BuildContext c, int i) {
-                              final PrinterDevice d = _paired[i];
-                              final bool isBixolon =
-                                  d.name.toUpperCase().contains('BIXOLON') ||
-                                  d.name.toUpperCase().contains('SPP');
-
-                              return ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                  vertical: 8,
-                                ),
-                                leading: Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: isBixolon
-                                        ? theme.colorScheme.primary.withValues(
-                                            alpha: 0.1,
-                                          )
-                                        : Colors.grey.shade100,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    isBixolon
-                                        ? Icons.print_rounded
-                                        : Icons.bluetooth_rounded,
-                                    color: isBixolon
-                                        ? theme.colorScheme.primary
-                                        : Colors.grey,
-                                    size: 20,
-                                  ),
-                                ),
-                                title: Text(
-                                  d.name,
-                                  style: GoogleFonts.gabarito(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  d.id,
-                                  style: GoogleFonts.gabarito(
-                                    color: Colors.grey.shade600,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: Colors.grey,
-                                ),
-                                onTap: () => Navigator.pop(ctx, d),
-                              );
-                            },
-                          ),
-                  ),
-
-                  // Footer
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(
-                        'CERRAR',
-                        style: GoogleFonts.gabarito(
-                          color: Colors.grey.shade600,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    final PrinterDevice? chosen = await PrinterSelectionDialog.show(
+      context,
+      devices: () => _paired,
+      selected: _selected,
+      isBusy: () => _busy,
+      listenable: this,
+      onSearchAgain: () async {
+        await openBluetooth();
+        await discoverPairedPrinters();
+      },
     );
     if (chosen != null) setSelected(chosen);
   }
@@ -540,29 +403,22 @@ class PrinterBloc extends ChangeNotifier {
   /// Prints [selectedDocument]. [widthIn] overrides the paper width for this
   /// print only (2" or 3"); when omitted, [paperWidthInches] is used, which
   /// in turn defaults to the selected document's own [PrinterDocument.paperWidthInches].
+  ///
+  /// Returns false without side effects if another print is already running.
+  /// The width is validated against [compatibility] before anything is sent
+  /// (also when [PrinterArguments.onPrint] is provided).
   Future<bool> printCurrentDocument({
     int dpi = PrinterBlocConfig.optimalDpi,
     double? widthIn,
   }) async {
-    final double effectiveWidthIn = widthIn ?? _paperWidthIn;
+    if (_printing) return false;
+    _printing = true;
     _setBusy(true);
     _setError(null);
     try {
-      if (_selected == null) {
-        if (_paired.isEmpty) await discoverPairedPrinters();
-        if (_paired.isNotEmpty) {
-          _selectDevice(
-            _paired.firstWhere(
-              (PrinterDevice d) =>
-                  (d.name.toUpperCase().contains('BIXOLON') ||
-                  d.name.toUpperCase().contains('SPP') ||
-                  d.name.toUpperCase().contains('SRP')),
-              orElse: () => _paired.first,
-            ),
-          );
-        }
-      }
-      final String? addr = _selected?.id;
+      await _autoSelectPairedPrinter();
+      final PrinterDevice? device = _selected;
+      final String? addr = device?.id;
       if (addr == null || addr.isEmpty) {
         _setError('Seleccione una impresora BIXOLON emparejada');
         return false;
@@ -571,6 +427,15 @@ class PrinterBloc extends ChangeNotifier {
       final Uint8List? bytes = pdfBytes;
       if (bytes == null || bytes.isEmpty) {
         _setError('Documento actual no disponible para imprimir.');
+        return false;
+      }
+
+      final double effectiveWidthIn = widthIn ?? _paperWidthIn;
+      final String? widthError = PrinterCompatibility.forDeviceName(
+        device!.name,
+      ).paperWidthError(effectiveWidthIn);
+      if (widthError != null) {
+        _setError(widthError);
         return false;
       }
 
@@ -591,24 +456,29 @@ class PrinterBloc extends ChangeNotifier {
       // Fallback to default PrinterService method channel sequence
       final bool connected = await _svc.connect(addr);
       if (!connected) {
-        _setError('Error al conectar con ${_selected!.name}');
+        _setError('Error al conectar con ${device.name}');
         return false;
       }
 
-      final int maxWidthDots = PrinterBlocConfig.dotsForPaperWidth(
-        effectiveWidthIn,
-        dpi: dpi,
-      );
-      final bool ok = await _svc.printPdf(bytes, maxWidth: maxWidthDots);
-      await _svc.disconnect();
+      final bool ok;
+      try {
+        final int maxWidthDots = PrinterBlocConfig.dotsForPaperWidth(
+          effectiveWidthIn,
+          dpi: dpi,
+        );
+        ok = await _svc.printPdf(bytes, maxWidth: maxWidthDots);
+      } finally {
+        await _svc.disconnect();
+      }
       if (!ok) {
-        _setError('Error al imprimir con ${_selected!.name}');
+        _setError('Error al imprimir con ${device.name}');
       }
       return ok;
     } catch (e) {
       _setError('Error al imprimir: $e');
       return false;
     } finally {
+      _printing = false;
       _setBusy(false);
     }
   }
@@ -618,13 +488,18 @@ class PrinterBloc extends ChangeNotifier {
   /// them as one queued run instead of requiring a manual document switch +
   /// tap per document. Stops at the first failure. [widthIn] overrides the
   /// paper width for the whole run; when omitted, [paperWidthInches] is used.
+  ///
+  /// Returns false without side effects if another print is already running.
+  /// The width is validated against [compatibility] before connecting or
+  /// calling [PrinterArguments.onPrint].
   Future<bool> printAllDocuments({
     List<PrinterDocument>? documents,
     int dpi = PrinterBlocConfig.optimalDpi,
     double? widthIn,
   }) async {
+    if (_printing) return false;
+    _printing = true;
     final List<PrinterDocument> docs = documents ?? printerArgs.documents;
-    final double effectiveWidthIn = widthIn ?? _paperWidthIn;
     _setBusy(true);
     _setError(null);
     try {
@@ -633,23 +508,20 @@ class PrinterBloc extends ChangeNotifier {
         return false;
       }
 
-      if (_selected == null) {
-        if (_paired.isEmpty) await discoverPairedPrinters();
-        if (_paired.isNotEmpty) {
-          _selectDevice(
-            _paired.firstWhere(
-              (PrinterDevice d) =>
-                  (d.name.toUpperCase().contains('BIXOLON') ||
-                  d.name.toUpperCase().contains('SPP') ||
-                  d.name.toUpperCase().contains('SRP')),
-              orElse: () => _paired.first,
-            ),
-          );
-        }
-      }
-      final String? addr = _selected?.id;
+      await _autoSelectPairedPrinter();
+      final PrinterDevice? device = _selected;
+      final String? addr = device?.id;
       if (addr == null || addr.isEmpty) {
         _setError('Seleccione una impresora BIXOLON emparejada');
+        return false;
+      }
+
+      final double effectiveWidthIn = widthIn ?? _paperWidthIn;
+      final String? widthError = PrinterCompatibility.forDeviceName(
+        device!.name,
+      ).paperWidthError(effectiveWidthIn);
+      if (widthError != null) {
+        _setError(widthError);
         return false;
       }
 
@@ -677,7 +549,7 @@ class PrinterBloc extends ChangeNotifier {
       // of reconnecting per document.
       final bool connected = await _svc.connect(addr);
       if (!connected) {
-        _setError('Error al conectar con ${_selected!.name}');
+        _setError('Error al conectar con ${device.name}');
         return false;
       }
       try {
@@ -692,7 +564,7 @@ class PrinterBloc extends ChangeNotifier {
             maxWidth: maxWidthDots,
           );
           if (!ok) {
-            _setError('Error al imprimir "${doc.name}" con ${_selected!.name}');
+            _setError('Error al imprimir "${doc.name}" con ${device.name}');
             return false;
           }
         }
@@ -704,6 +576,7 @@ class PrinterBloc extends ChangeNotifier {
       _setError('Error al imprimir: $e');
       return false;
     } finally {
+      _printing = false;
       _setBusy(false);
     }
   }
