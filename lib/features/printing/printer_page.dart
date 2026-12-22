@@ -29,31 +29,32 @@ class PrinterPage extends StatelessWidget {
       child: ChangeNotifierProvider<PrinterBloc>(
         create: (_) => PrinterBloc(printerArgs: printerArgs),
         child: Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: theme.colorScheme.surface,
           appBar: AppBar(
             backgroundColor: theme.colorScheme.primary,
+            foregroundColor: theme.colorScheme.onPrimary,
             elevation: 0,
+            scrolledUnderElevation: 0,
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
             ),
             title: Semantics(
               header: true,
               child: Text(
-                'IMPRESIÓN',
+                'Impresión',
                 style: GoogleFonts.gabarito(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w600,
                   fontSize: 18,
-                  letterSpacing: 0.8,
-                  color: Colors.white,
+                  color: theme.colorScheme.onPrimary,
                 ),
               ),
             ),
             centerTitle: true,
             leading: IconButton(
               tooltip: 'Volver',
-              icon: const Icon(
+              icon: Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: Colors.white,
+                color: theme.colorScheme.onPrimary,
               ),
               onPressed: () {
                 if (printerArgs.onTapBack != null) {

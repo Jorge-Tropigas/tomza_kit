@@ -6,15 +6,23 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:tomza_kit/tomza_kit.dart';
 
-/// Wraps [child] in a MaterialApp at [size] with the given [textScale].
-Widget _app(Widget child, {double textScale = 1.0}) {
+const ColorScheme _schemeA = ColorScheme.light(
+  primary: Color(0xFFC62828),
+  secondary: Color(0xFF1565C0),
+);
+const ColorScheme _schemeB = ColorScheme.light(
+  primary: Color(0xFF2E7D32),
+  secondary: Color(0xFFEF6C00),
+);
+
+/// Wraps [child] in a MaterialApp with the given [textScale] and [scheme].
+Widget _app(
+  Widget child, {
+  double textScale = 1.0,
+  ColorScheme scheme = _schemeA,
+}) {
   return MaterialApp(
-    theme: ThemeData(
-      colorScheme: const ColorScheme.light(
-        primary: Color(0xFFC62828),
-        secondary: Color(0xFF1565C0),
-      ),
-    ),
+    theme: ThemeData(colorScheme: scheme),
     builder: (BuildContext context, Widget? c) => MediaQuery(
       data: MediaQuery.of(context)
           .copyWith(textScaler: TextScaler.linear(textScale)),
@@ -31,11 +39,12 @@ void _setSize(WidgetTester tester, Size size) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-/// Opens the dialog from a button and returns the result future holder.
+/// Opens the dialog from a button.
 Future<void> _openDialog(
   WidgetTester tester, {
   required List<PrinterDevice> Function() devices,
   PrinterDevice? selected,
+  double? requiredPaperWidthInches,
   bool Function()? isBusy,
   Listenable? listenable,
   Future<void> Function()? onSearchAgain,
@@ -53,6 +62,7 @@ Future<void> _openDialog(
                 context,
                 devices: devices,
                 selected: selected,
+                requiredPaperWidthInches: requiredPaperWidthInches,
                 isBusy: isBusy,
                 listenable: listenable,
                 onSearchAgain: onSearchAgain,
@@ -101,27 +111,42 @@ void main() {
   tearDown(() => FlutterError.onError = originalOnError);
 
   group('PrinterSelectionDialog', () {
-    testWidgets('empty state shows message and BUSCAR DE NUEVO', (
+    testWidgets('empty state shows read-only paper width and Actualizar', (
       WidgetTester tester,
     ) async {
       int searches = 0;
       await _openDialog(
         tester,
         devices: () => <PrinterDevice>[],
+        requiredPaperWidthInches: 2.0,
         onSearchAgain: () async => searches++,
       );
-      expect(find.text('SELECCIONAR IMPRESORA'), findsOneWidget);
+      expect(find.text('Seleccionar impresora'), findsOneWidget);
+      expect(find.text('Papel requerido: 2 pulgadas'), findsOneWidget);
       expect(
-        find.text('No se encontraron dispositivos emparejados'),
+        find.text('No se encontraron impresoras compatibles'),
         findsOneWidget,
       );
-      expect(find.text('CERRAR'), findsOneWidget);
-      await tester.tap(find.text('BUSCAR DE NUEVO'));
+      expect(find.textContaining('SPP-R200III'), findsOneWidget);
+      expect(find.text('Cerrar'), findsOneWidget);
+      // No interactive paper-width control in the dialog.
+      expect(find.byType(SegmentedButton<double>), findsNothing);
+      await tester.tap(find.text('Actualizar'));
       await tester.pump();
       expect(searches, 1);
     });
 
-    testWidgets('busy empty state shows progress and disables search', (
+    testWidgets('3" hint names the SPP-R310', (WidgetTester tester) async {
+      await _openDialog(
+        tester,
+        devices: () => <PrinterDevice>[],
+        requiredPaperWidthInches: 3.0,
+      );
+      expect(find.text('Papel requerido: 3 pulgadas'), findsOneWidget);
+      expect(find.textContaining('SPP-R310'), findsOneWidget);
+    });
+
+    testWidgets('busy empty state shows progress and disables Actualizar', (
       WidgetTester tester,
     ) async {
       await _openDialog(
@@ -133,29 +158,33 @@ void main() {
       );
       expect(find.text('Buscando impresoras...'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      final TextButton refresh = tester.widget<TextButton>(
+        find.ancestor(
+          of: find.text('Actualizar'),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(refresh.onPressed, isNull);
     });
 
-    testWidgets('lists devices with name, MAC and compatibility chip', (
+    testWidgets('lists devices with name, MAC and selected indicator', (
       WidgetTester tester,
     ) async {
       final List<PrinterDevice> list = <PrinterDevice>[
         PrinterDevice(id: 'AA:BB:CC:DD:EE:01', name: 'SPP-R200III'),
-        PrinterDevice(id: 'AA:BB:CC:DD:EE:02', name: 'Generic BT'),
+        PrinterDevice(id: 'AA:BB:CC:DD:EE:02', name: 'SPP-R200III-B'),
       ];
       await _openDialog(tester, devices: () => list, selected: list.first);
       expect(find.text('SPP-R200III'), findsOneWidget);
       expect(find.text('AA:BB:CC:DD:EE:01'), findsOneWidget);
-      expect(find.text('Generic BT'), findsOneWidget);
-      expect(find.text('Papel 2"'), findsOneWidget);
-      expect(find.text('Sin verificar'), findsOneWidget);
-      // Selected one is marked.
+      expect(find.text('SPP-R200III-B'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     });
 
     testWidgets('tapping a device returns it', (WidgetTester tester) async {
       final List<PrinterDevice> list = <PrinterDevice>[
         PrinterDevice(id: 'AA:BB:CC:DD:EE:01', name: 'SPP-R200III'),
-        PrinterDevice(id: 'AA:BB:CC:DD:EE:02', name: 'Generic BT'),
+        PrinterDevice(id: 'AA:BB:CC:DD:EE:02', name: 'SPP-R200III-B'),
       ];
       PrinterDevice? result;
       await _openDialog(
@@ -163,23 +192,23 @@ void main() {
         devices: () => list,
         onResult: (PrinterDevice? r) => result = r,
       );
-      await tester.tap(find.text('Generic BT'));
+      await tester.tap(find.text('SPP-R200III-B'));
       await tester.pumpAndSettle();
       expect(result, list[1]);
-      expect(find.text('SELECCIONAR IMPRESORA'), findsNothing);
+      expect(find.text('Seleccionar impresora'), findsNothing);
     });
 
-    testWidgets('CERRAR returns null', (WidgetTester tester) async {
+    testWidgets('Cerrar returns null', (WidgetTester tester) async {
       PrinterDevice? result = PrinterDevice(id: 'x', name: 'x');
       await _openDialog(
         tester,
         devices: () => <PrinterDevice>[],
         onResult: (PrinterDevice? r) => result = r,
       );
-      await tester.tap(find.text('CERRAR'));
+      await tester.tap(find.text('Cerrar'));
       await tester.pumpAndSettle();
       expect(result, isNull);
-      expect(find.text('SELECCIONAR IMPRESORA'), findsNothing);
+      expect(find.text('Seleccionar impresora'), findsNothing);
     });
 
     testWidgets('rebuilds when the listenable notifies', (
@@ -194,12 +223,18 @@ void main() {
         listenable: notifier,
         onSearchAgain: () async {},
       );
-      expect(find.text('BUSCAR DE NUEVO'), findsOneWidget);
+      expect(
+        find.text('No se encontraron impresoras compatibles'),
+        findsOneWidget,
+      );
       list = <PrinterDevice>[PrinterDevice(id: 'AA:01', name: 'SPP-R200III')];
       notifier.poke();
       await tester.pumpAndSettle();
       expect(find.text('SPP-R200III'), findsOneWidget);
-      expect(find.text('BUSCAR DE NUEVO'), findsNothing);
+      expect(
+        find.text('No se encontraron impresoras compatibles'),
+        findsNothing,
+      );
     });
 
     testWidgets('no overflow at 320x568, text scale 2.0 (list)', (
@@ -210,17 +245,19 @@ void main() {
         8,
         (int i) => PrinterDevice(
           id: 'AA:BB:CC:DD:EE:0$i',
-          name: i.isEven ? 'SPP-R200III-$i' : 'Impresora Bluetooth larga $i',
+          name: 'SPP-R200III con un nombre bastante largo $i',
         ),
       );
       await _openDialog(
         tester,
         devices: () => list,
         selected: list[1],
+        requiredPaperWidthInches: 2.0,
+        onSearchAgain: () async {},
         textScale: 2.0,
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('CERRAR'), findsOneWidget);
+      expect(find.text('Cerrar'), findsOneWidget);
     });
 
     testWidgets('no overflow in landscape 568x320, text scale 2.0 (empty)', (
@@ -230,11 +267,75 @@ void main() {
       await _openDialog(
         tester,
         devices: () => <PrinterDevice>[],
+        requiredPaperWidthInches: 3.0,
         onSearchAgain: () async {},
         textScale: 2.0,
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('CERRAR'), findsOneWidget);
+      expect(find.text('Cerrar'), findsOneWidget);
+    });
+
+    testWidgets('uses the active theme colors (another app theme)', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () => PrinterSelectionDialog.show(
+                context,
+                devices: () => <PrinterDevice>[],
+                requiredPaperWidthInches: 2.0,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+          scheme: _schemeB,
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final Icon icon = tester.widget<Icon>(find.byIcon(Icons.print_outlined));
+      expect(icon.color, _schemeB.primary);
+    });
+  });
+
+  group('PrinterBlocConfig model filter', () {
+    test('2" documents offer SPP-R200III only', () {
+      expect(
+        PrinterBlocConfig.isCompatibleWithPaperWidth('SPP-R200III', 2.0),
+        isTrue,
+      );
+      expect(
+        PrinterBlocConfig.isCompatibleWithPaperWidth('SPP-R310', 2.0),
+        isFalse,
+      );
+      expect(
+        PrinterBlocConfig.isCompatibleWithPaperWidth('JBL Speaker', 2.0),
+        isFalse,
+      );
+    });
+
+    test('3" documents offer SPP-R310 only', () {
+      expect(
+        PrinterBlocConfig.isCompatibleWithPaperWidth('SPP-R310', 3.0),
+        isTrue,
+      );
+      expect(
+        PrinterBlocConfig.isCompatibleWithPaperWidth('SPP-R200III', 3.0),
+        isFalse,
+      );
+      expect(
+        PrinterBlocConfig.isCompatibleWithPaperWidth('SPP-R3100', 3.0),
+        isFalse,
+      );
+    });
+
+    test('other widths are not filtered', () {
+      expect(
+        PrinterBlocConfig.isCompatibleWithPaperWidth('Anything', 4.0),
+        isTrue,
+      );
     });
   });
 
@@ -249,7 +350,7 @@ void main() {
           );
     });
 
-    PrinterBloc buildBloc({int docs = 1}) {
+    PrinterBloc buildBloc({int docs = 1, double width = 3.0}) {
       final Uint8List bytes = Uint8List.fromList(<int>[1, 2, 3]);
       return PrinterBloc(
         printerArgs: PrinterArguments(
@@ -258,6 +359,7 @@ void main() {
               PrinterDocument(
                 name: i == 0 ? 'Factura' : 'Constancia',
                 bytes: bytes,
+                paperWidthInches: width,
               ),
           ],
           pdfViewerBuilder: (BuildContext c, Uint8List b) =>
@@ -275,9 +377,11 @@ void main() {
     Future<PrinterBloc> pumpLayout(
       WidgetTester tester, {
       int docs = 1,
+      double width = 3.0,
       double textScale = 1.0,
+      ColorScheme scheme = _schemeA,
     }) async {
-      final PrinterBloc bloc = buildBloc(docs: docs);
+      final PrinterBloc bloc = buildBloc(docs: docs, width: width);
       addTearDown(bloc.dispose);
       await tester.pumpWidget(
         _app(
@@ -286,11 +390,15 @@ void main() {
             child: const PrinterLayout(),
           ),
           textScale: textScale,
+          scheme: scheme,
         ),
       );
       await tester.pumpAndSettle();
       return bloc;
     }
+
+    FilledButton printButton(WidgetTester tester) =>
+        tester.widget<FilledButton>(find.byType(FilledButton));
 
     testWidgets('shows bloc.error in an inline banner', (
       WidgetTester tester,
@@ -303,47 +411,71 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(bloc.error!), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
     });
 
-    testWidgets('status header and paper width reflect selected printer', (
+    testWidgets('has no paper-width selector', (WidgetTester tester) async {
+      await pumpLayout(tester);
+      expect(find.text('Ancho de papel'), findsNothing);
+      expect(find.byType(SegmentedButton<double>), findsNothing);
+    });
+
+    testWidgets('no printer: card, metadata and disabled Imprimir', (
       WidgetTester tester,
     ) async {
-      final PrinterBloc bloc = await pumpLayout(tester);
-      expect(find.text('Configurar Impresora'), findsOneWidget);
-      expect(find.text('2"'), findsOneWidget);
-      expect(find.text('3"'), findsOneWidget);
+      await pumpLayout(tester, width: 2.0);
+      expect(find.text('Seleccionar impresora'), findsOneWidget);
+      expect(find.text('Sin impresora seleccionada'), findsOneWidget);
+      expect(find.text('BIXOLON · 2 pulgadas'), findsOneWidget);
+      expect(find.text('Vista previa'), findsOneWidget);
+      expect(find.text('Ajustar'), findsOneWidget);
+      expect(find.text('Imprimir'), findsOneWidget);
+      expect(printButton(tester).onPressed, isNull);
+    });
 
+    testWidgets('compatible printer: shows its name, enables Imprimir', (
+      WidgetTester tester,
+    ) async {
+      final PrinterBloc bloc = await pumpLayout(tester, width: 2.0);
       bloc.setSelected(PrinterDevice(id: 'AA:01', name: 'SPP-R200III'));
       await tester.pumpAndSettle();
-      expect(find.text('Impresora Lista'), findsOneWidget);
-      expect(find.text('SPP-R200III · Papel 2"'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey<String>('printer_unverified_notice')),
-        findsNothing,
-      );
-      // 3" is not supported by the known narrow model: selecting is ignored.
-      await tester.tap(find.text('3"'));
-      await tester.pumpAndSettle();
-      expect(bloc.paperWidthInches, 2.0);
+      expect(find.text('SPP-R200III'), findsOneWidget);
+      expect(find.text('Sin impresora seleccionada'), findsNothing);
+      expect(find.textContaining('onectad'), findsNothing);
+      expect(find.textContaining('Lista'), findsNothing);
+      expect(printButton(tester).onPressed, isNotNull);
     });
 
-    testWidgets('unknown model shows unverified notice and allows 3"', (
+    testWidgets('3" document: SPP-R310 enables Imprimir, R200 does not', (
       WidgetTester tester,
     ) async {
-      final PrinterBloc bloc = await pumpLayout(tester);
-      bloc.setSelected(PrinterDevice(id: 'AA:02', name: 'Generic BT'));
+      final PrinterBloc bloc = await pumpLayout(tester, width: 3.0);
+      expect(find.text('BIXOLON · 3 pulgadas'), findsOneWidget);
+      bloc.setSelected(PrinterDevice(id: 'AA:03', name: 'SPP-R310'));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey<String>('printer_unverified_notice')),
-        findsOneWidget,
+      expect(printButton(tester).onPressed, isNotNull);
+      bloc.setSelected(PrinterDevice(id: 'AA:01', name: 'SPP-R200III'));
+      await tester.pumpAndSettle();
+      expect(printButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('uses the active theme colors (another app theme)', (
+      WidgetTester tester,
+    ) async {
+      await pumpLayout(tester, scheme: _schemeB);
+      final Icon icon = tester.widget<Icon>(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('printer_card')),
+          matching: find.byIcon(Icons.print_outlined),
+        ),
       );
-      await tester.tap(find.text('2"'));
-      await tester.pumpAndSettle();
-      expect(bloc.paperWidthInches, 2.0);
-      await tester.tap(find.text('3"'));
-      await tester.pumpAndSettle();
-      expect(bloc.paperWidthInches, 3.0);
+      expect(icon.color, _schemeB.primary);
+    });
+
+    testWidgets('document selector appears only with several documents', (
+      WidgetTester tester,
+    ) async {
+      await pumpLayout(tester);
+      expect(find.byType(ChoiceChip), findsNothing);
     });
 
     testWidgets('multi-document selector is shown', (
@@ -368,10 +500,56 @@ void main() {
           docs: 2,
           textScale: 2.0,
         );
-        bloc.setSelected(PrinterDevice(id: 'AA:02', name: 'Generic BT'));
+        bloc.setSelected(PrinterDevice(id: 'AA:03', name: 'SPP-R310'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('no overflow at ${size.width}x${size.height}, scale 1.0', (
+        WidgetTester tester,
+      ) async {
+        _setSize(tester, size);
+        final PrinterBloc bloc = await pumpLayout(tester, docs: 2);
+        bloc.setSelected(PrinterDevice(id: 'AA:03', name: 'SPP-R310'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  group('PrinterPage', () {
+    testWidgets('AppBar uses theme primary / onPrimary and title Impresión', (
+      WidgetTester tester,
+    ) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('flutter.baseflow.com/permissions/methods'),
+            (MethodCall call) async => throw PlatformException(code: 'test'),
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorScheme: _schemeB),
+          home: PrinterPage(
+            printerArgs: PrinterArguments(
+              documents: <PrinterDocument>[
+                PrinterDocument(
+                  name: 'Factura',
+                  bytes: Uint8List.fromList(<int>[1]),
+                ),
+              ],
+              pdfViewerBuilder: (BuildContext c, Uint8List b) =>
+                  const SizedBox(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final AppBar bar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(bar.backgroundColor, _schemeB.primary);
+      expect(bar.foregroundColor, _schemeB.onPrimary);
+      expect(bar.elevation, 0);
+      expect(find.text('Impresión'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

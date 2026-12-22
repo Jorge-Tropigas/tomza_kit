@@ -117,6 +117,33 @@ class PrinterBloc extends ChangeNotifier {
   List<double> get supportedPaperWidthsInches =>
       PrinterBlocConfig.supportedPaperWidthsInches;
 
+  /// Paper width (inches) the consuming app requires for the current
+  /// document. Read-only for the end user.
+  double get requiredPaperWidthInches =>
+      _selectedDocument?.paperWidthInches ?? printerArgs.paperWidthInches;
+
+  /// Paired printers offered for [requiredPaperWidthInches] (2" -> SPP-R200III,
+  /// 3" -> SPP-R310). Unrelated Bluetooth devices are not included.
+  List<PrinterDevice> get compatiblePairedDevices => List.unmodifiable(
+    _paired.where(
+      (PrinterDevice d) => PrinterBlocConfig.isCompatibleWithPaperWidth(
+        d.name,
+        requiredPaperWidthInches,
+      ),
+    ),
+  );
+
+  /// True when a compatible printer is selected and nothing is running.
+  bool get canPrint {
+    final PrinterDevice? device = _selected;
+    if (_busy || device == null) return false;
+    return PrinterBlocConfig.isCompatibleWithPaperWidth(
+          device.name,
+          requiredPaperWidthInches,
+        ) &&
+        (compatibility?.supportsPaperWidth(_paperWidthIn) ?? false);
+  }
+
   /// Compatibility profile of the selected printer, or null if none selected.
   PrinterCompatibility? get compatibility => _selected == null
       ? null
@@ -388,8 +415,9 @@ class PrinterBloc extends ChangeNotifier {
 
     final PrinterDevice? chosen = await PrinterSelectionDialog.show(
       context,
-      devices: () => _paired,
+      devices: () => compatiblePairedDevices,
       selected: _selected,
+      requiredPaperWidthInches: requiredPaperWidthInches,
       isBusy: () => _busy,
       listenable: this,
       onSearchAgain: () async {

@@ -41,6 +41,15 @@ class PrinterBlocConfig {
   /// models are supported.
   static const List<String> narrowPaperModelHints = <String>['R200'];
 
+  /// Bluetooth name substrings (uppercased) of the printer models offered for
+  /// 3" (80mm) documents.
+  static const List<String> widePaperModelHints = <String>['R310'];
+
+  /// Whether [upperName] contains [hint] not glued to other digits, so "R200"
+  /// matches "SPP-R200III" but not a different model such as "SRP-R2000".
+  static bool _nameHasHint(String upperName, String hint) =>
+      RegExp('(?<![0-9])${RegExp.escape(hint)}(?![0-9])').hasMatch(upperName);
+
   /// Best-effort paper width guess from a paired device's Bluetooth name,
   /// e.g. a Bixolon SPP-R200III reports itself as a 2" printer. Returns null
   /// when the model isn't recognized, so callers can fall back to
@@ -48,12 +57,26 @@ class PrinterBlocConfig {
   static double? detectPaperWidthInchesFromName(String name) {
     final String upper = name.toUpperCase();
     for (final String hint in narrowPaperModelHints) {
-      // The hint must not be glued to other digits, so "R200" matches
-      // "SPP-R200III" but not a different model such as "SRP-R2000".
-      if (RegExp('(?<![0-9])${RegExp.escape(hint)}(?![0-9])').hasMatch(upper)) {
-        return 2.0;
-      }
+      if (_nameHasHint(upper, hint)) return 2.0;
     }
     return null;
+  }
+
+  /// Model hints of the printers offered for documents of [widthInches]
+  /// (2" -> SPP-R200III, 3" -> SPP-R310). Null for any other width, in which
+  /// case no filtering applies.
+  static List<String>? compatibleModelHintsForPaperWidth(double widthInches) {
+    if (widthInches == 2.0) return narrowPaperModelHints;
+    if (widthInches == 3.0) return widePaperModelHints;
+    return null;
+  }
+
+  /// Whether a paired device named [name] is offered for documents of
+  /// [widthInches]. Widths without a model list accept every device.
+  static bool isCompatibleWithPaperWidth(String name, double widthInches) {
+    final List<String>? hints = compatibleModelHintsForPaperWidth(widthInches);
+    if (hints == null) return true;
+    final String upper = name.toUpperCase();
+    return hints.any((String hint) => _nameHasHint(upper, hint));
   }
 }

@@ -1,31 +1,36 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../printer_compatibility.dart';
 import '../printer_device.dart';
 
-/// Dialog to pick a paired Bluetooth printer.
+/// Dialog to pick a compatible paired Bluetooth printer.
 ///
 /// It is built from plain data (getters + an optional [Listenable]) so it can
-/// refresh when the list changes (e.g. after "BUSCAR DE NUEVO") without
-/// depending on a concrete bloc. Pops with the chosen [PrinterDevice], or
-/// with null when closed.
+/// refresh when the list changes (e.g. after "Actualizar") without depending
+/// on a concrete bloc. Pops with the chosen [PrinterDevice], or with null when
+/// closed. Colors come from the active theme; the required paper width is
+/// shown as read-only information and cannot be changed here.
 class PrinterSelectionDialog extends StatelessWidget {
   const PrinterSelectionDialog({
     super.key,
     required this.devices,
     this.selected,
+    this.requiredPaperWidthInches,
     this.isBusy,
     this.listenable,
     this.onSearchAgain,
     this.onClose,
   });
 
-  /// Current paired devices. Re-read on every [listenable] notification.
+  /// Devices to offer (already filtered by the caller). Re-read on every
+  /// [listenable] notification.
   final List<PrinterDevice> Function() devices;
 
   /// Currently selected printer (marked in the list).
   final PrinterDevice? selected;
+
+  /// Paper width (inches) required by the document; displayed read-only.
+  final double? requiredPaperWidthInches;
 
   /// Whether a discovery is running (shows a progress indicator).
   final bool Function()? isBusy;
@@ -33,10 +38,10 @@ class PrinterSelectionDialog extends StatelessWidget {
   /// Notifies when [devices]/[isBusy] change (typically the bloc).
   final Listenable? listenable;
 
-  /// Called by "BUSCAR DE NUEVO". When null the button is hidden.
+  /// Called by "Actualizar". When null the button is hidden.
   final Future<void> Function()? onSearchAgain;
 
-  /// Called by "CERRAR" instead of popping with null, when provided.
+  /// Called by "Cerrar" instead of popping with null, when provided.
   final VoidCallback? onClose;
 
   /// Shows the dialog and returns the chosen printer (null when dismissed).
@@ -44,6 +49,7 @@ class PrinterSelectionDialog extends StatelessWidget {
     BuildContext context, {
     required List<PrinterDevice> Function() devices,
     PrinterDevice? selected,
+    double? requiredPaperWidthInches,
     bool Function()? isBusy,
     Listenable? listenable,
     Future<void> Function()? onSearchAgain,
@@ -53,6 +59,7 @@ class PrinterSelectionDialog extends StatelessWidget {
       builder: (BuildContext ctx) => PrinterSelectionDialog(
         devices: devices,
         selected: selected,
+        requiredPaperWidthInches: requiredPaperWidthInches,
         isBusy: isBusy,
         listenable: listenable,
         onSearchAgain: onSearchAgain,
@@ -60,19 +67,24 @@ class PrinterSelectionDialog extends StatelessWidget {
     );
   }
 
+  static const Listenable _never = _NeverListenable();
+
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = Theme.of(context).colorScheme;
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: ListenableBuilder(
-          listenable: listenable ?? Listenable.merge(<Listenable>[]),
+          listenable: listenable ?? _never,
           builder: (BuildContext context, Widget? _) {
             final List<PrinterDevice> list = devices();
             final bool busy = isBusy?.call() ?? false;
@@ -88,18 +100,21 @@ class PrinterSelectionDialog extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        _Header(theme: theme),
+                        _Header(requiredPaperWidthInches),
                         if (busy)
                           LinearProgressIndicator(
-                            minHeight: 3,
-                            color: theme.colorScheme.secondary,
-                            backgroundColor: Colors.grey.shade200,
+                            minHeight: 2,
+                            color: scheme.primary,
+                            backgroundColor: scheme.outlineVariant,
                           ),
                         if (list.isEmpty)
-                          _EmptyState(busy: busy, onSearchAgain: onSearchAgain)
+                          _EmptyState(
+                            busy: busy,
+                            requiredPaperWidthInches: requiredPaperWidthInches,
+                          )
                         else
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
@@ -117,20 +132,41 @@ class PrinterSelectionDialog extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      foregroundColor: Colors.grey.shade800,
-                    ),
-                    onPressed: onClose ?? () => Navigator.pop(context),
-                    child: Text(
-                      'CERRAR',
-                      style: GoogleFonts.gabarito(
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: <Widget>[
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          foregroundColor: scheme.onSurfaceVariant,
+                        ),
+                        onPressed: onClose ?? () => Navigator.pop(context),
+                        child: Text(
+                          'Cerrar',
+                          style: GoogleFonts.gabarito(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (onSearchAgain != null)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            foregroundColor: scheme.primary,
+                          ),
+                          onPressed: busy ? null : () => onSearchAgain!(),
+                          icon: const Icon(Icons.refresh_rounded, size: 20),
+                          label: Text(
+                            'Actualizar',
+                            style: GoogleFonts.gabarito(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -142,39 +178,74 @@ class PrinterSelectionDialog extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.theme});
+class _NeverListenable extends Listenable {
+  const _NeverListenable();
 
-  final ThemeData theme;
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+}
+
+String _inches(double w) => w == w.roundToDouble() ? '${w.toInt()}' : '$w';
+
+/// Model offered for each supported paper width (display only).
+String? _modelLabel(double? widthInches) {
+  if (widthInches == 2.0) return 'SPP-R200III';
+  if (widthInches == 3.0) return 'SPP-R310';
+  return null;
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.requiredPaperWidthInches);
+
+  final double? requiredPaperWidthInches;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-      color: theme.colorScheme.secondary,
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final double? width = requiredPaperWidthInches;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
       child: Column(
         children: <Widget>[
-          const ExcludeSemantics(
-            child: Icon(
-              Icons.bluetooth_searching_rounded,
-              color: Colors.white,
-              size: 32,
+          ExcludeSemantics(
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.print_outlined, color: scheme.primary),
             ),
           ),
           const SizedBox(height: 12),
           Semantics(
             header: true,
             child: Text(
-              'SELECCIONAR IMPRESORA',
+              'Seleccionar impresora',
               textAlign: TextAlign.center,
               style: GoogleFonts.gabarito(
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-                letterSpacing: 1.2,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
               ),
             ),
           ),
+          if (width != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'Papel requerido: ${_inches(width)} pulgadas',
+              key: const ValueKey<String>('printer_required_paper'),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.gabarito(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -182,63 +253,61 @@ class _Header extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.busy, required this.onSearchAgain});
+  const _EmptyState({
+    required this.busy,
+    required this.requiredPaperWidthInches,
+  });
 
   final bool busy;
-  final Future<void> Function()? onSearchAgain;
+  final double? requiredPaperWidthInches;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final String? model = _modelLabel(requiredPaperWidthInches);
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (busy)
             const SizedBox(
-              width: 32,
-              height: 32,
+              width: 28,
+              height: 28,
               child: CircularProgressIndicator(strokeWidth: 3),
             )
           else
             ExcludeSemantics(
               child: Icon(
-                Icons.print_disabled_rounded,
-                size: 48,
-                color: Colors.grey.shade400,
+                Icons.print_disabled_outlined,
+                size: 40,
+                color: scheme.outline,
               ),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Semantics(
             liveRegion: true,
             child: Text(
               busy
                   ? 'Buscando impresoras...'
-                  : 'No se encontraron dispositivos emparejados',
+                  : 'No se encontraron impresoras compatibles',
               textAlign: TextAlign.center,
               style: GoogleFonts.gabarito(
-                color: Colors.grey.shade700,
                 fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
               ),
             ),
           ),
-          if (onSearchAgain != null) ...<Widget>[
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: busy ? null : () => onSearchAgain!(),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                backgroundColor: theme.colorScheme.secondary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                'BUSCAR DE NUEVO',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.gabarito(fontWeight: FontWeight.bold),
+          if (!busy && model != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'Empareje una impresora BIXOLON $model desde los ajustes de '
+              'Bluetooth.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.gabarito(
+                fontSize: 12,
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -261,49 +330,38 @@ class _DeviceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final PrinterCompatibility compat = PrinterCompatibility.forDeviceName(
-      device.name,
-    );
-    final Color accent = theme.colorScheme.primary;
-    final String chipLabel = compat.isKnownModel
-        ? 'Papel ${_inches(compat.supportedPaperWidthsInches.first)}"'
-        : 'Sin verificar';
-
+    final ColorScheme scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       selected: isSelected,
       label:
-          '${device.name}, ${device.id}, $chipLabel'
+          '${device.name}, ${device.id}'
           '${isSelected ? ', seleccionada' : ''}',
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: isSelected ? accent.withValues(alpha: 0.08) : Colors.transparent,
+        color: isSelected
+            ? scheme.primary.withValues(alpha: 0.08)
+            : Colors.transparent,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 children: <Widget>[
                   Container(
-                    padding: const EdgeInsets.all(8),
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: compat.isKnownModel
-                          ? accent.withValues(alpha: 0.1)
-                          : Colors.grey.shade100,
+                      color: scheme.primary.withValues(alpha: 0.08),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      compat.isKnownModel
-                          ? Icons.print_rounded
-                          : Icons.bluetooth_rounded,
-                      color: compat.isKnownModel
-                          ? accent
-                          : Colors.grey.shade700,
+                      Icons.print_outlined,
                       size: 20,
+                      color: scheme.primary,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -314,69 +372,33 @@ class _DeviceTile extends StatelessWidget {
                         Text(
                           device.name,
                           style: GoogleFonts.gabarito(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w600,
                             fontSize: 15,
+                            color: scheme.onSurface,
                           ),
                         ),
                         Text(
                           device.id,
                           style: GoogleFonts.gabarito(
-                            color: Colors.grey.shade700,
                             fontSize: 12,
+                            color: scheme.onSurfaceVariant,
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        _CompatChip(
-                          label: chipLabel,
-                          verified: compat.isKnownModel,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    isSelected
-                        ? Icons.check_circle_rounded
-                        : Icons.chevron_right_rounded,
-                    color: isSelected ? Colors.green.shade700 : Colors.grey,
-                  ),
+                  if (isSelected) ...<Widget>[
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.check_circle_rounded,
+                      color: scheme.primary,
+                      size: 22,
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  static String _inches(double w) =>
-      w == w.roundToDouble() ? '${w.toInt()}' : '$w';
-}
-
-class _CompatChip extends StatelessWidget {
-  const _CompatChip({required this.label, required this.verified});
-
-  final String label;
-  final bool verified;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color color = verified
-        ? Theme.of(context).colorScheme.secondary
-        : Colors.grey.shade700;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        label,
-        style: GoogleFonts.gabarito(
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          color: color,
         ),
       ),
     );
