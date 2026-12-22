@@ -38,9 +38,6 @@ dev_dependencies:
     sdk: flutter
 
 flutter:
-  # Como librería, no requiere configuración especial aquí de assets inicialmente.
-  uses-material-design: true
-
   fonts:
     - family: RobotoMonoBold
       fonts:

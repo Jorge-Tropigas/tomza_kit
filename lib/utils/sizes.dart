@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'package:tomza_kit/tomza_kit.dart';
+import '../../tomza_kit.dart';
 
 class AppSizes {
   AppSizes._();
