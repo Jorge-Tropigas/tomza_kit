@@ -51,10 +51,12 @@ export 'features/printing/widgets/print_button.dart';
 export 'features/printing/widgets/ticket_preview.dart';
 export 'features/printing/printer_device.dart';
 export 'features/printing/printer_bloc_config.dart';
+export 'features/printing/printer_compatibility.dart';
 export 'features/printing/printer_service.dart';
 export 'features/printing/printer_bloc.dart';
 export 'features/printing/printer_page.dart';
 export 'features/printing/widgets/printer_layout.dart';
+export 'features/printing/widgets/printer_selection_dialog.dart';
 
 // UI - Components & Themes
 export 'ui/components/tomza_button.dart';
