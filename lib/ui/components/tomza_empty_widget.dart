@@ -8,100 +8,180 @@ class EmptyState extends StatelessWidget {
     this.illustration,
     this.primaryAction,
     this.secondaryAction,
+    this.illustrationSize = 88,
+    this.maxWidth = 380,
   });
 
   final String title;
   final String message;
-  final Widget? illustration; // Could be an Image.asset or Icon
+
+  final Widget? illustration;
   final EmptyAction? primaryAction;
   final EmptyAction? secondaryAction;
+
+  final double illustrationSize;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
 
-    // Corporate-like palette (blue/yellow), but use theme-aware tones
-    final Color brandBlue = theme.colorScheme.primary;
-    final Color mutted =
-        theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.7) ??
-        (isDark ? Colors.white70 : Colors.black54);
+    final hasActions = primaryAction != null || secondaryAction != null;
 
-    return Center(
+    final content = Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: .min,
+            mainAxisAlignment: .center,
+            crossAxisAlignment: .center,
             children: [
-              // Illustration
-              if (illustration != null)
-                SizedBox(
-                  height: 160,
-                  child: FittedBox(fit: BoxFit.contain, child: illustration!),
-                )
-              else
-                Icon(Icons.inbox_outlined, size: 120, color: mutted),
+              _buildIllustration(context),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
 
-              // Title
+              // Título
               Text(
                 title,
-                textAlign: TextAlign.center,
+                textAlign: .center,
                 style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                  fontWeight: .w700,
+                  color: colors.onSurface,
+                  height: 1.25,
+                  letterSpacing: -0.3,
                 ),
               ),
 
               const SizedBox(height: 8),
 
-              // Message
+              // Descripción
               Text(
                 message,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: mutted),
+                textAlign: .center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 14,
+                  fontWeight: .w400,
+                  color: colors.onSurfaceVariant,
+                  height: 1.5,
+                ),
               ),
 
-              const SizedBox(height: 20),
-
-              // Actions
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  if (primaryAction != null)
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: brandBlue,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: primaryAction!.onPressed,
-                      icon: Icon(primaryAction!.icon, color: Colors.white),
-                      label: Text(primaryAction!.label),
-                    ),
-                  if (secondaryAction != null)
-                    OutlinedButton.icon(
-                      onPressed: secondaryAction!.onPressed,
-                      icon: Icon(
-                        secondaryAction!.icon,
-                        color: isDark ? Colors.white70 : Colors.grey.shade700,
-                      ),
-                      label: Text(
-                        secondaryAction!.label,
-                        style: TextStyle(
-                          color: isDark ? Colors.white70 : Colors.grey.shade700,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              // Acciones opcionales
+              if (hasActions) ...[
+                const SizedBox(height: 24),
+                _buildActions(context),
+              ],
             ],
           ),
         ),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Permite utilizar el widget dentro de otros
+        // contenedores que ya tienen desplazamiento.
+        if (!constraints.hasBoundedHeight) {
+          return content;
+        }
+
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: content,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildIllustration(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Container(
+      width: illustrationSize,
+      height: illustrationSize,
+      padding: EdgeInsets.all(illustrationSize * 0.23),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.10)),
+      ),
+      child: IconTheme.merge(
+        data: IconThemeData(color: colors.primary, size: 40),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: illustration ?? const Icon(Icons.inbox_outlined),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActions(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+
+    final textStyle = theme.textTheme.labelLarge?.copyWith(
+      fontSize: 14,
+      fontWeight: .w600,
+    );
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 280),
+      child: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .stretch,
+        children: [
+          // Acción principal
+          if (primaryAction != null)
+            FilledButton.icon(
+              onPressed: primaryAction!.onPressed,
+              icon: Icon(primaryAction!.icon, size: 18),
+              label: Text(primaryAction!.label, textAlign: .center),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.primary,
+                foregroundColor: colors.onPrimary,
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                elevation: 0,
+                shape: shape,
+                textStyle: textStyle,
+              ),
+            ),
+
+          if (primaryAction != null && secondaryAction != null)
+            const SizedBox(height: 10),
+
+          // Acción secundaria
+          if (secondaryAction != null)
+            OutlinedButton.icon(
+              onPressed: secondaryAction!.onPressed,
+              icon: Icon(secondaryAction!.icon, size: 18),
+              label: Text(secondaryAction!.label, textAlign: .center),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.primary,
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                side: BorderSide(color: colors.outlineVariant),
+                shape: shape,
+                textStyle: textStyle,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -113,13 +193,16 @@ class EmptyAction {
     required this.icon,
     required this.onPressed,
   });
+
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
 }
 
 // Helper constructors
+
 EmptyAction primary(String label, IconData icon, VoidCallback onPressed) =>
     EmptyAction(label: label, icon: icon, onPressed: onPressed);
+
 EmptyAction secondary(String label, IconData icon, VoidCallback onPressed) =>
     EmptyAction(label: label, icon: icon, onPressed: onPressed);
