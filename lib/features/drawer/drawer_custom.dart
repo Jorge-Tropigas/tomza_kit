@@ -26,7 +26,6 @@ class DrawerCustom extends StatelessWidget {
 
   final List<DrawerSection> sections;
 
-
   /// Versión de la app. Si es null no se muestra el chip.
   final Future<String>? version;
 
