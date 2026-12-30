@@ -38,6 +38,9 @@ dev_dependencies:
     sdk: flutter
 
 flutter:
+  assets:
+    - assets/images/fondo_barco.png
+
   fonts:
     - family: RobotoMonoBold
       fonts:

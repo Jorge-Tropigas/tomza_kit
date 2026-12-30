@@ -12,13 +12,12 @@ class DrawerSection {
   final List<DrawerItems> items;
 }
 
-/// Drawer general: imagen de cabecera, secciones de opciones y un pie con la
+/// Drawer general: imagen de cabecera del kit, secciones de opciones y un pie con la
 /// versión y el logo de la app.
 class DrawerCustom extends StatelessWidget {
   const DrawerCustom({
     required this.sections,
     super.key,
-    this.headerImage,
     this.version,
     this.logoAsset,
     this.logoWidth = 245,
@@ -27,8 +26,6 @@ class DrawerCustom extends StatelessWidget {
 
   final List<DrawerSection> sections;
 
-  /// Imagen de fondo de la cabecera. Si es null no se muestra cabecera.
-  final ImageProvider? headerImage;
 
   /// Versión de la app. Si es null no se muestra el chip.
   final Future<String>? version;
@@ -52,19 +49,20 @@ class DrawerCustom extends StatelessWidget {
         backgroundColor: backgroundColor,
         child: Column(
           children: <Widget>[
-            if (headerImage != null) ...<Widget>[
-              Container(
-                height: context.isSmallMobile ? 120 : 160,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  image: DecorationImage(
-                    image: headerImage!,
-                    fit: BoxFit.cover,
+            Container(
+              height: context.isSmallMobile ? 120 : 160,
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage(
+                    'assets/images/fondo_barco.png',
+                    package: 'tomza_kit',
                   ),
+                  fit: BoxFit.cover,
                 ),
               ),
-              const Divider(height: 1),
-            ],
+            ),
+            const Divider(height: 1),
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
